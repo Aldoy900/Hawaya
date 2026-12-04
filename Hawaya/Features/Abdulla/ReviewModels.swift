@@ -59,7 +59,10 @@ final class ReviewStore {
 
     /// Removes reviews when the user swipes to delete.
     func delete(at offsets: IndexSet) {
-        reviews.remove(atOffsets: offsets)
+        // Remove from the highest position down, so earlier positions don't shift.
+        for index in offsets.sorted(by: >) {
+            reviews.remove(at: index)
+        }
     }
 
     static let samples: [Review] = [
