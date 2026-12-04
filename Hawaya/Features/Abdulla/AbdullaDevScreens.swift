@@ -11,8 +11,13 @@ import SwiftUI
 
 struct AbdullaDevScreens: View {
     @State private var reviewStore = ReviewStore()
+    @State private var hobbyLog = HobbyLog()
 
     var body: some View {
+        NavigationLink("F7 · My Log") {
+            MyLogView()
+                .environment(hobbyLog)
+        }
         NavigationLink("F8 · Write a review") {
             WriteReviewView(activity: SampleData.activities[0])
                 .environment(reviewStore)
