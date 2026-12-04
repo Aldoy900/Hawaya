@@ -4,12 +4,23 @@
 //
 //  Sprint 3: My Log shows the user's stats, a grid of earned and locked
 //  badges, and the activities they have completed.
+//  Sprint 4: badges unlock from the log, tapping a badge shows how to earn
+//  it, "Log activity" adds a completed activity, and progress can be shared.
 //
 
 import SwiftUI
 
 struct MyLogView: View {
     @Environment(HobbyLog.self) private var log
+
+    /// The badge whose details sheet is open.
+    @State private var selectedBadge: Badge?
+    /// Badges unlocked by the last logged activity, shown in an alert.
+    @State private var newlyUnlocked: [Badge] = []
+
+    private var unlockTitle: String {
+        newlyUnlocked.count == 1 ? "Badge unlocked!" : "Badges unlocked!"
+    }
 
     /// Three badges per row.
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
@@ -25,6 +36,41 @@ struct MyLogView: View {
         }
         .background(Color.hawayaBackground)
         .navigationTitle("My Log")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: log.shareText) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share progress")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ForEach(SampleData.activities) { activity in
+                        Button(activity.title) {
+                            newlyUnlocked = log.logActivity(activity)
+                        }
+                    }
+                } label: {
+                    Label("Log activity", systemImage: "plus")
+                }
+            }
+        }
+        .sheet(item: $selectedBadge) { badge in
+            BadgeDetailView(badge: badge)
+                .environment(log)
+                .presentationDetents([.medium])
+        }
+        .alert(
+            unlockTitle,
+            isPresented: Binding(
+                get: { !newlyUnlocked.isEmpty },
+                set: { if !$0 { newlyUnlocked = [] } }
+            )
+        ) {
+            Button("Nice!") { newlyUnlocked = [] }
+        } message: {
+            Text("You earned " + newlyUnlocked.map(\.name).joined(separator: " and ") + ".")
+        }
     }
 
     // MARK: - Sections
@@ -46,9 +92,17 @@ struct MyLogView: View {
             Text("Badges")
                 .font(.title3.bold())
                 .foregroundStyle(Color.hawayaInk)
+            Text("Tap a badge to see how to earn it.")
+                .font(.subheadline)
+                .foregroundStyle(Color.hawayaMuted)
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(log.badges) { badge in
-                    BadgeTile(badge: badge)
+                    Button {
+                        selectedBadge = badge
+                    } label: {
+                        BadgeTile(badge: badge, isEarned: log.isEarned(badge))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -114,16 +168,17 @@ struct StatTile: View {
 /// One badge in the grid.
 struct BadgeTile: View {
     let badge: Badge
+    let isEarned: Bool
 
     var body: some View {
         VStack(spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
                 Image(systemName: badge.symbol)
                     .font(.title2)
-                    .foregroundStyle(badge.isEarned ? Color.white : Color.hawayaMuted)
+                    .foregroundStyle(isEarned ? Color.white : Color.hawayaMuted)
                     .frame(width: 60, height: 60)
-                    .background(badge.isEarned ? Color.hawayaTeal : Color(hex: "E6E2DB"), in: Circle())
-                if !badge.isEarned {
+                    .background(isEarned ? Color.hawayaTeal : Color(hex: "E6E2DB"), in: Circle())
+                if !isEarned {
                     Image(systemName: "lock.fill")
                         .font(.caption)
                         .foregroundStyle(Color.hawayaMuted)
@@ -134,14 +189,14 @@ struct BadgeTile: View {
             Text(badge.name)
                 .font(.caption.weight(.semibold))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(badge.isEarned ? Color.hawayaInk : Color.hawayaMuted)
+                .foregroundStyle(isEarned ? Color.hawayaInk : Color.hawayaMuted)
                 .lineLimit(2, reservesSpace: true)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
-        .accessibilityValue(badge.isEarned ? "Earned" : "Locked")
+        .accessibilityValue(isEarned ? "Earned" : "Locked")
     }
 }
 
