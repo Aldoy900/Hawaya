@@ -1,1 +1,36 @@
 # Hawaya
+
+Hawaya is an iOS app for discovering, booking and celebrating hobbies and life experiences in Bahrain.
+IT8108 Mobile Programming · Section 04 · Group 2 · Brief 3 (Hobbies & Life Experiences).
+
+Built with SwiftUI for iOS 26 or later, in Xcode 26.6 or 27. The app uses sample data and needs no server or account.
+
+## Team and features
+
+| Member | ID | Features | Folder |
+| --- | --- | --- | --- |
+| Yousif Aldoy | 202404213 | Starter kit, F1 Sign-up and onboarding, F2 Discover and search, Profile and linking | `Hawaya/App`, `Hawaya/Shared`, `Hawaya/Features/Yousif` |
+| Ali Jeraish | 202300643 | F3 Map (advanced), F4 Activity details | `Hawaya/Features/Ali` |
+| Hussain Abbass | 202402527 | F5 Booking, F6 Community meetups | `Hawaya/Features/Hussain` |
+| Abdulla Albuti | 202401334 | F7 Hobby log and badges, F8 Reviews | `Hawaya/Features/Abdulla` |
+| Isa Althawadi | 202300386 | F9 Provider listings, F10 Admin approval | `Hawaya/Features/Isa` |
+
+## Run it
+
+1. Open `Hawaya.xcodeproj` in Xcode.
+2. Pick an iPhone simulator and press Cmd+R.
+3. For the map, set the simulator's location: Features → Location → Custom Location → 26.2235, 50.5876.
+4. Every member's screens can also be opened from Profile → Developer menu.
+
+## How the code is organised
+
+- `Hawaya/Shared` holds the data types, sample data, colours and buttons that everyone uses. Only Yousif changes these files.
+- `Hawaya/Features/<Name>` holds each member's own screens. Each member only edits their own folder.
+- `Docs/` holds one documentation file per member per sprint.
+
+## Team rules
+
+- Work on your own branch, for example `sprint2-hussain-booking-logic`.
+- Pull `main` before you start, and push small commits often.
+- Never push straight to `main`. Open a pull request, and your tester reviews it first.
+- Build with Cmd+B before you push. Never push code that doesn't build.

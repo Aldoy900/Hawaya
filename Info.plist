@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Hawaya uses your location to show activities near you.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Hawaya adds your bookings to your calendar.</string>
+</dict>
+</plist>
