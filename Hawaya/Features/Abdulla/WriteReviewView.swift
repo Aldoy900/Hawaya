@@ -5,6 +5,8 @@
 //  Sprint 1: the layout of the "Write a review" screen from the Figma
 //  prototype: the activity being reviewed, a star rating, quick tags,
 //  a text box and a "Show my name" switch.
+//  Sprint 2: "Post review" only works once a star is picked, the text is
+//  capped at 500 characters, and posting saves the review to ReviewStore.
 //
 
 import SwiftUI
@@ -13,10 +15,17 @@ struct WriteReviewView: View {
     /// The activity the user is reviewing.
     let activity: Activity
 
+    @Environment(ReviewStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
     @State private var stars = 0
     @State private var selectedTags: Set<String> = []
     @State private var text = ""
     @State private var showName = true
+    @State private var showPostedAlert = false
+
+    /// The user must pick at least one star before posting.
+    private var canPost: Bool { stars > 0 }
 
     var body: some View {
         ScrollView {
@@ -33,12 +42,49 @@ struct WriteReviewView: View {
         .navigationTitle("Write a review")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
-            Button("Post review") { }
-                .buttonStyle(.hawayaPrimary)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(Color.hawayaBackground)
+            VStack(spacing: 6) {
+                if !canPost {
+                    Text("Pick at least one star to post")
+                        .font(.footnote)
+                        .foregroundStyle(Color.hawayaMuted)
+                }
+                Button("Post review", action: post)
+                    .buttonStyle(.hawayaPrimary)
+                    .disabled(!canPost)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(Color.hawayaBackground)
         }
+        // Stop typing past the limit.
+        .onChange(of: text) { _, newValue in
+            if newValue.count > ReviewOptions.maxCharacters {
+                text = String(newValue.prefix(ReviewOptions.maxCharacters))
+            }
+        }
+        .alert("Review posted", isPresented: $showPostedAlert) {
+            Button("Done") { dismiss() }
+        } message: {
+            Text("Thanks! Your review helps other explorers choose.")
+        }
+    }
+
+    // MARK: - Actions
+
+    /// Builds the review from what the user picked and saves it.
+    private func post() {
+        guard canPost else { return }
+        let review = Review(
+            id: UUID(),
+            activityTitle: activity.title,
+            stars: stars,
+            tags: ReviewOptions.tags.filter { selectedTags.contains($0) },   // keep the same order as on screen
+            text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            showName: showName,
+            date: .now
+        )
+        store.add(review)
+        showPostedAlert = true
     }
 
     // MARK: - Sections
@@ -160,4 +206,5 @@ struct WriteReviewView: View {
     NavigationStack {
         WriteReviewView(activity: SampleData.activities[0])
     }
+    .environment(ReviewStore())
 }

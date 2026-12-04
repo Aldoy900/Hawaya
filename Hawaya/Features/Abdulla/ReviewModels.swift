@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Observation
 
 /// One review that a user writes about an activity they did.
 struct Review: Identifiable, Hashable {
@@ -43,4 +44,38 @@ enum ReviewOptions {
         default: "Tap a star to rate"
         }
     }
+}
+
+/// Keeps the user's reviews while the app is open. Sprint 2 keeps them in
+/// memory, starting with two sample reviews so the list is never empty.
+@Observable
+final class ReviewStore {
+    var reviews: [Review] = ReviewStore.samples
+
+    /// Adds a new review to the top of the list.
+    func add(_ review: Review) {
+        reviews.insert(review, at: 0)
+    }
+
+    /// Removes reviews when the user swipes to delete.
+    func delete(at offsets: IndexSet) {
+        reviews.remove(atOffsets: offsets)
+    }
+
+    static let samples: [Review] = [
+        Review(
+            id: UUID(), activityTitle: "Sunset Kayaking", stars: 5,
+            tags: ["Friendly host", "Would do again"],
+            text: "The mangroves at sunset were beautiful and the guide was very patient with beginners.",
+            showName: true,
+            date: Calendar.current.date(byAdding: .day, value: -6, to: .now)!
+        ),
+        Review(
+            id: UUID(), activityTitle: "Indoor Bouldering", stars: 4,
+            tags: ["Good value", "Too crowded"],
+            text: "",
+            showName: false,
+            date: Calendar.current.date(byAdding: .day, value: -15, to: .now)!
+        )
+    ]
 }
