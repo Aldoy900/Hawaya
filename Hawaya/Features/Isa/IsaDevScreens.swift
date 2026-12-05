@@ -10,7 +10,8 @@ import SwiftUI
 
 struct IsaDevScreens: View {
     var body: some View {
-        Text("Isa's screens will appear here.")
-            .foregroundStyle(.secondary)
+        NavigationLink("F9 · Provider Listings") {
+            ProviderListings()
+        }
     }
 }
