@@ -7,6 +7,8 @@
 //  a text box and a "Show my name" switch.
 //  Sprint 2: "Post review" only works once a star is picked, the text is
 //  capped at 500 characters, and posting saves the review to ReviewStore.
+//  Sprint 2 (week 2 additions): the same screen edits an existing review.
+//  It opens filled in with that review, and saving replaces it.
 //
 
 import SwiftUI
@@ -14,15 +16,30 @@ import SwiftUI
 struct WriteReviewView: View {
     /// The activity the user is reviewing.
     let activity: Activity
+    /// The review being edited, or nil when writing a new one.
+    let editing: Review?
 
     @Environment(ReviewStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    @State private var stars = 0
-    @State private var selectedTags: Set<String> = []
-    @State private var text = ""
-    @State private var showName = true
+    @State private var stars: Int
+    @State private var selectedTags: Set<String>
+    @State private var text: String
+    @State private var showName: Bool
     @State private var showPostedAlert = false
+
+    /// New review: everything starts empty. Editing: everything starts
+    /// with the review's saved values.
+    init(activity: Activity, editing: Review? = nil) {
+        self.activity = activity
+        self.editing = editing
+        _stars = State(initialValue: editing?.stars ?? 0)
+        _selectedTags = State(initialValue: Set(editing?.tags ?? []))
+        _text = State(initialValue: editing?.text ?? "")
+        _showName = State(initialValue: editing?.showName ?? true)
+    }
+
+    private var isEditing: Bool { editing != nil }
 
     /// The user must pick at least one star before posting.
     private var canPost: Bool { stars > 0 }
@@ -39,7 +56,7 @@ struct WriteReviewView: View {
             .padding(20)
         }
         .background(Color.hawayaBackground)
-        .navigationTitle("Write a review")
+        .navigationTitle(isEditing ? "Edit review" : "Write a review")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
@@ -48,7 +65,7 @@ struct WriteReviewView: View {
                         .font(.footnote)
                         .foregroundStyle(Color.hawayaMuted)
                 }
-                Button("Post review", action: post)
+                Button(isEditing ? "Save changes" : "Post review", action: post)
                     .buttonStyle(.hawayaPrimary)
                     .disabled(!canPost)
             }
@@ -62,28 +79,35 @@ struct WriteReviewView: View {
                 text = String(newValue.prefix(ReviewOptions.maxCharacters))
             }
         }
-        .alert("Review posted", isPresented: $showPostedAlert) {
+        .alert(isEditing ? "Review updated" : "Review posted", isPresented: $showPostedAlert) {
             Button("Done") { dismiss() }
         } message: {
-            Text("Thanks! Your review helps other explorers choose.")
+            Text(isEditing ? "Your changes are saved." : "Thanks! Your review helps other explorers choose.")
         }
     }
 
     // MARK: - Actions
 
     /// Builds the review from what the user picked and saves it.
+    /// When editing, it keeps the same id and first date, so it replaces
+    /// the old review instead of adding a new one.
     private func post() {
         guard canPost else { return }
         let review = Review(
-            id: UUID(),
+            id: editing?.id ?? UUID(),
             activityTitle: activity.title,
             stars: stars,
             tags: ReviewOptions.tags.filter { selectedTags.contains($0) },   // keep the same order as on screen
             text: text.trimmingCharacters(in: .whitespacesAndNewlines),
             showName: showName,
-            date: .now
+            date: editing?.date ?? .now,
+            editedDate: isEditing ? .now : nil
         )
-        store.add(review)
+        if isEditing {
+            store.update(review)
+        } else {
+            store.add(review)
+        }
         showPostedAlert = true
     }
 
