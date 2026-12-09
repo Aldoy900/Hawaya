@@ -1,0 +1,78 @@
+//
+//  BookingConfirmedView.swift
+//  Hawaya · Owner: Hussain Abbass (202402527) · F5 Booking
+//
+//  Sprint 2: the "You're booked!" sheet shown after a booking is saved,
+//  with what was booked, when, for how many people and the total.
+//
+
+import SwiftUI
+
+struct BookingConfirmedView: View {
+    let booking: Booking
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(Color.hawayaTeal)
+                .padding(.top, 32)
+
+            Text("You're booked!")
+                .font(.title.bold())
+                .foregroundStyle(Color.hawayaInk)
+
+            // The booking details in one card.
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: booking.symbol)
+                        .foregroundStyle(Color.hawayaInk)
+                        .frame(width: 44, height: 44)
+                        .background(Color(hex: booking.colorHex), in: RoundedRectangle(cornerRadius: 12))
+                    Text(booking.activityTitle)
+                        .font(.headline)
+                        .foregroundStyle(Color.hawayaInk)
+                }
+                Divider()
+                detailRow("When", booking.start.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).hour().minute()))
+                detailRow("People", "\(booking.people)")
+                detailRow("Total", "BD " + booking.total.formatted(.number.precision(.fractionLength(0...2))))
+            }
+            .hawayaCard()
+
+            Text("Show this booking at the activity. You can find it in your bookings.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.hawayaMuted)
+
+            Spacer()
+
+            Button("Done") { dismiss() }
+                .buttonStyle(.hawayaPrimary)
+        }
+        .padding(20)
+        .background(Color.hawayaBackground)
+        .interactiveDismissDisabled()   // close it with Done
+    }
+
+    /// One label and value, e.g. "People   4".
+    private func detailRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label)
+                .foregroundStyle(Color.hawayaMuted)
+            Spacer()
+            Text(value)
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.hawayaInk)
+        }
+    }
+}
+
+#Preview {
+    BookingConfirmedView(booking: Booking(
+        id: UUID(), activityTitle: "Intro to Pottery", symbol: "hands.sparkles.fill",
+        colorHex: "E8B89A", slotID: UUID(), start: .now, people: 2, total: 24, bookedAt: .now
+    ))
+}
