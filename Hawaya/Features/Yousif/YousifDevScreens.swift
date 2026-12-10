@@ -1,16 +1,18 @@
 //
 //  YousifDevScreens.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213)
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2
 //
-//  Yousif's buttons in the Developer menu. Only Yousif edits this file.
-//  (Placeholder created by Yousif in Sprint 1.)
+//  Yousif's buttons in the Developer menu.
 //
 
 import SwiftUI
 
 struct YousifDevScreens: View {
+    @State private var session = UserSession.shared
+
     var body: some View {
-        Text("Yousif's screens will appear here.")
-            .foregroundStyle(.secondary)
+        NavigationLink("F1 · Sign-up screen") { SignUpView() }
+        NavigationLink("F1 · Interests onboarding") { OnboardingView() }
+        Button("Sign out (back to sign-up)", role: .destructive) { session.signOut() }
     }
 }
