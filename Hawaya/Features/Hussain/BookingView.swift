@@ -4,7 +4,9 @@
 //
 //  Sprint 1: the layout of the booking screen from the Figma prototype:
 //  pick a day, pick a time slot, choose how many people, see the total.
-//  "Confirm booking" is wired up in Sprint 2.
+//  Sprint 2: "Confirm booking" checks the slot again and saves the
+//  booking in BookingStore. If the slot was just taken it shows a
+//  "Slot taken" error; if it works it shows "You're booked!".
 //
 
 import SwiftUI
@@ -13,9 +15,16 @@ struct BookingView: View {
     /// The activity being booked.
     let activity: Activity
 
+    @Environment(BookingStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
     @State private var selectedDay: Date?
     @State private var selectedSlot: TimeSlot?
     @State private var people = 1
+    /// The error to show, if confirming failed.
+    @State private var bookingError: BookingError?
+    /// The booking just made. Setting it opens the "You're booked!" sheet.
+    @State private var confirmedBooking: Booking?
 
     // MARK: - Data worked out from the activity
 
@@ -35,7 +44,7 @@ struct BookingView: View {
 
     /// The most people allowed: the group size, or fewer if the slot has fewer places left.
     private var maxPeople: Int {
-        min(activity.maxGroupSize, selectedSlot?.spotsLeft ?? activity.maxGroupSize)
+        min(activity.maxGroupSize, selectedSlot.map { store.placesLeft(in: $0) } ?? activity.maxGroupSize)
     }
 
     private var total: Double { activity.price * Double(people) }
@@ -57,6 +66,50 @@ struct BookingView: View {
         // Start with the first day already picked.
         .onAppear {
             if selectedDay == nil { selectedDay = days.first }
+        }
+        .alert(errorTitle, isPresented: Binding(
+            get: { bookingError != nil },
+            set: { if !$0 { bookingError = nil } }
+        )) {
+            Button("OK") { bookingError = nil }
+        } message: {
+            Text(errorMessage)
+        }
+        .sheet(item: $confirmedBooking, onDismiss: { dismiss() }) { booking in
+            BookingConfirmedView(booking: booking)
+        }
+    }
+
+    // MARK: - Confirming
+
+    /// Tries to book. The store checks the places again, because someone
+    /// else may have booked while this screen was open.
+    private func confirm() {
+        guard let slot = selectedSlot else { return }
+        do {
+            confirmedBooking = try store.book(activity, slot: slot, people: people)
+        } catch let error as BookingError {
+            bookingError = error
+            if error == .slotTaken { selectedSlot = nil }   // make the user pick again
+            people = max(1, min(people, maxPeople))
+        } catch {
+            bookingError = .slotTaken
+        }
+    }
+
+    private var errorTitle: String {
+        switch bookingError {
+        case .notEnoughPlaces?: "Not enough places"
+        default: "Slot taken"
+        }
+    }
+
+    private var errorMessage: String {
+        switch bookingError {
+        case .notEnoughPlaces(let left)?:
+            "Only \(left) place\(left == 1 ? " is" : "s are") left at this time. Lower the number of people or pick another time."
+        default:
+            "Sorry, someone just booked the last place at this time. Please pick another time."
         }
     }
 
@@ -127,6 +180,8 @@ struct BookingView: View {
             FlowLayout(spacing: 10) {
                 ForEach(slotsForSelectedDay) { slot in
                     let isOn = slot.id == selectedSlot?.id
+                    let left = store.placesLeft(in: slot)
+                    let isFull = left == 0
                     Button {
                         selectedSlot = slot
                         people = min(people, maxPeople)
@@ -134,21 +189,21 @@ struct BookingView: View {
                         VStack(spacing: 2) {
                             Text(slot.start, format: .dateTime.hour().minute())
                                 .font(.headline)
-                            Text(slot.isFull ? "Full" : "\(slot.spotsLeft) left")
+                            Text(isFull ? "Full" : "\(left) left")
                                 .font(.caption)
                         }
                         .padding(.horizontal, 18)
                         .frame(minHeight: 56)
-                        .foregroundStyle(slot.isFull ? Color.hawayaMuted : (isOn ? Color.white : Color.hawayaInk))
+                        .foregroundStyle(isFull ? Color.hawayaMuted : (isOn ? Color.white : Color.hawayaInk))
                         .background(
-                            slot.isFull ? Color(hex: "E6E2DB") : (isOn ? Color.hawayaTeal : Color.white),
+                            isFull ? Color(hex: "E6E2DB") : (isOn ? Color.hawayaTeal : Color.white),
                             in: RoundedRectangle(cornerRadius: 14)
                         )
                         .overlay(RoundedRectangle(cornerRadius: 14)
-                            .stroke(isOn || slot.isFull ? Color.clear : Color.hawayaBorder, lineWidth: 1.5))
+                            .stroke(isOn || isFull ? Color.clear : Color.hawayaBorder, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
-                    .disabled(slot.isFull)
+                    .disabled(isFull)
                 }
             }
         }
@@ -193,7 +248,7 @@ struct BookingView: View {
                     .font(.title3.bold())
                     .foregroundStyle(Color.hawayaInk)
             }
-            Button("Confirm booking") { }   // Sprint 2
+            Button("Confirm booking", action: confirm)
                 .buttonStyle(.hawayaPrimary)
                 .disabled(selectedSlot == nil)
         }
@@ -207,4 +262,5 @@ struct BookingView: View {
     NavigationStack {
         BookingView(activity: SampleData.activities[0])
     }
+    .environment(BookingStore())
 }
