@@ -4,6 +4,9 @@
 //
 //  Sprint 2: the list of reviews the user has posted, newest first.
 //  The + button lets the user pick an activity and write a new review.
+//  Sprint 2 (week 2 additions): a rating summary at the top (average
+//  stars and how many reviews gave each star), and tapping a review
+//  opens it for editing.
 //
 
 import SwiftUI
@@ -13,6 +16,8 @@ struct MyReviewsView: View {
 
     /// The activity picked from the + menu. Setting it opens the write screen.
     @State private var activityToReview: Activity?
+    /// The review tapped in the list. Setting it opens the edit screen.
+    @State private var reviewToEdit: Review?
 
     var body: some View {
         Group {
@@ -24,12 +29,23 @@ struct MyReviewsView: View {
                 )
             } else {
                 List {
-                    ForEach(store.reviews) { review in
-                        ReviewRow(review: review)
+                    Section {
+                        RatingSummary()
                             .listRowBackground(Color.white)
                     }
-                    .onDelete { offsets in
-                        store.delete(at: offsets)
+                    Section("Tap a review to edit it") {
+                        ForEach(store.reviews) { review in
+                            Button {
+                                reviewToEdit = review
+                            } label: {
+                                ReviewRow(review: review)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Color.white)
+                        }
+                        .onDelete { offsets in
+                            store.delete(at: offsets)
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -55,6 +71,70 @@ struct MyReviewsView: View {
             WriteReviewView(activity: activity)
                 .environment(store)
         }
+        .navigationDestination(item: $reviewToEdit) { review in
+            // Find the activity the review is about, so the edit screen can show it.
+            if let activity = SampleData.activities.first(where: { $0.title == review.activityTitle }) {
+                WriteReviewView(activity: activity, editing: review)
+                    .environment(store)
+            } else {
+                ContentUnavailableView("Activity not found", systemImage: "questionmark.circle")
+            }
+        }
+    }
+}
+
+/// The card at the top: the average rating, and a bar for each star level.
+struct RatingSummary: View {
+    @Environment(ReviewStore.self) private var store
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 20) {
+            VStack(spacing: 4) {
+                Text(store.averageStars, format: .number.precision(.fractionLength(1)))
+                    .font(.system(size: 44, weight: .bold))
+                    .foregroundStyle(Color.hawayaInk)
+                HStack(spacing: 2) {
+                    ForEach(1...5, id: \.self) { number in
+                        Image(systemName: starSymbol(for: number))
+                            .foregroundStyle(Color.hawayaCoral)
+                    }
+                }
+                .font(.caption)
+                Text("\(store.reviews.count) review\(store.reviews.count == 1 ? "" : "s")")
+                    .font(.caption)
+                    .foregroundStyle(Color.hawayaMuted)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Average \(store.averageStars.formatted(.number.precision(.fractionLength(1)))) stars from \(store.reviews.count) reviews")
+
+            // One bar per star level, longest = most reviews.
+            VStack(spacing: 4) {
+                ForEach([5, 4, 3, 2, 1], id: \.self) { stars in
+                    let count = store.count(ofStars: stars)
+                    HStack(spacing: 6) {
+                        Text("\(stars)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Color.hawayaMuted)
+                            .frame(width: 10)
+                        ProgressView(value: Double(count), total: Double(max(store.reviews.count, 1)))
+                            .tint(Color.hawayaCoral)
+                        Text("\(count)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Color.hawayaMuted)
+                            .frame(width: 16, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    /// Full, half or empty star for the average, e.g. 4.5 = four full and one half.
+    private func starSymbol(for number: Int) -> String {
+        let average = store.averageStars
+        if Double(number) <= average { return "star.fill" }
+        if Double(number) - 0.5 <= average { return "star.leadinghalf.filled" }
+        return "star"
     }
 }
 
@@ -93,11 +173,12 @@ struct ReviewRow: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.hawayaInk)
             }
-            Text("by \(review.authorName)")
+            Text("by \(review.authorName)" + (review.editedDate != nil ? " · edited" : ""))
                 .font(.caption)
                 .foregroundStyle(Color.hawayaMuted)
         }
         .padding(.vertical, 6)
+        .contentShape(Rectangle())   // the whole row is tappable, not just the text
     }
 }
 
