@@ -127,10 +127,6 @@ private struct ActivityPin: View {
     }
 }
 
-private extension Color {
-    /// Teal from the Figma design. Swap for the shared theme colour if the team has one.
-    static let hawayaTeal = Color(red: 0.04, green: 0.42, blue: 0.40)
-}
 
 #Preview {
     ActivityMapView()
