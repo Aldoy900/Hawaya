@@ -12,7 +12,7 @@ struct YousifDevScreens: View {
 
     var body: some View {
         NavigationLink("F1 · Sign-up screen") { SignUpView() }
-        NavigationLink("F1 · Interests onboarding") { OnboardingView() }
+        NavigationLink("F1 · Interests onboarding") { OnboardingView(isEditing: true) }   // Save closes it
         Button("Sign out (back to sign-up)", role: .destructive) { session.signOut() }
     }
 }
