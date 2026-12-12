@@ -1,0 +1,319 @@
+//
+//  ListingFormView.swift
+//  Hawaya · Owner: Isa Althawadi (202300386)
+//
+//  Sprint 2 · F9: the new listing form (title, price, time slots) with checks
+//  for empty fields. A new listing is saved as Pending. The same form edits
+//  and deletes an existing listing. Also holds the time-slot editor.
+//
+
+import SwiftUI
+
+// MARK: - New / edit form
+
+struct ListingFormView: View {
+    enum Mode {
+        case add
+        case edit(Listing)
+    }
+
+    let mode: Mode
+    var onSaved: (() -> Void)? = nil
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = ListingStore.shared
+
+    @State private var title: String
+    @State private var priceText: String
+    @State private var slots: [Date]
+    @State private var showErrors = false
+    @State private var confirmDelete = false
+
+    init(mode: Mode, onSaved: (() -> Void)? = nil) {
+        self.mode = mode
+        self.onSaved = onSaved
+        switch mode {
+        case .add:
+            _title = State(initialValue: "")
+            _priceText = State(initialValue: "")
+            _slots = State(initialValue: [])
+        case .edit(let listing):
+            _title = State(initialValue: listing.title)
+            _priceText = State(initialValue: Self.plainText(for: listing.price))
+            _slots = State(initialValue: listing.slots)
+        }
+    }
+
+    // MARK: Checks
+
+    private var titleError: String? {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Enter a title" : nil
+    }
+
+    private var priceError: String? {
+        let text = priceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return "Enter a price" }
+        guard let value = Self.parsePrice(text), value > 0 else {
+            return "Enter a valid price, for example 12 or 7.5"
+        }
+        return nil
+    }
+
+    private var slotsError: String? {
+        slots.isEmpty ? "Add at least one time slot" : nil
+    }
+
+    // MARK: Body
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                field("Title", error: showErrors ? titleError : nil) {
+                    TextField("e.g. Intro to Pottery", text: $title)
+                        .textInputAutocapitalization(.words)
+                }
+
+                field("Price per person (BD)", error: showErrors ? priceError : nil) {
+                    TextField("e.g. 12", text: $priceText)
+                        .keyboardType(.decimalPad)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Time slots").font(.headline)
+                    SlotsEditor(slots: $slots)
+                    if showErrors, let slotsError {
+                        FormError(text: slotsError)
+                    }
+                }
+
+                if case .add = mode {
+                    Text("New listings are saved as Pending until an admin approves them.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.stone)
+                }
+
+                Button(saveTitle) { save() }
+                    .buttonStyle(.hawayaPrimary)
+                    .padding(.top, 4)
+
+                if case .edit = mode {
+                    Button("Delete listing") { confirmDelete = true }
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .foregroundStyle(Color.hawayaError)
+                        .background(Color.hawayaErrorLight, in: Capsule())
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.pearl.ignoresSafeArea())
+        .foregroundStyle(Color.ink)
+        .navigationTitle(navigationTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Delete this listing?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { deleteListing() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone.")
+        }
+    }
+
+    private var navigationTitle: String {
+        if case .add = mode { return "New listing" }
+        return "Edit listing"
+    }
+
+    private var saveTitle: String {
+        if case .add = mode { return "Submit for approval" }
+        return "Save changes"
+    }
+
+    // MARK: Actions
+
+    private func save() {
+        showErrors = true
+        guard titleError == nil, priceError == nil, slotsError == nil,
+              let price = Self.parsePrice(priceText) else { return }
+
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        switch mode {
+        case .add:
+            store.add(Listing(title: cleanTitle, price: price, slots: slots.sorted(), status: .pending))
+        case .edit(let original):
+            // Start from the latest copy in the store, then change only what the form edits.
+            var updated = store.listing(withID: original.id) ?? original
+            updated.title = cleanTitle
+            updated.price = price
+            updated.slots = slots.sorted()
+            store.update(updated)
+        }
+        onSaved?()
+        dismiss()
+    }
+
+    private func deleteListing() {
+        if case .edit(let listing) = mode {
+            store.delete(listing)
+        }
+        dismiss()
+    }
+
+    // MARK: Helpers
+
+    /// A white rounded box with a label above it and an error below it.
+    private func field<Content: View>(
+        _ label: String,
+        error: String?,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).font(.headline)
+            content()
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(error == nil ? Color.hawayaBorder : Color.hawayaError, lineWidth: 1.5)
+                )
+            if let error {
+                FormError(text: error)
+            }
+        }
+    }
+
+    /// 12 -> "12", 7.5 -> "7.5" (no locale digits, so it can be edited and parsed again).
+    private static func plainText(for price: Double) -> String {
+        price == price.rounded() ? String(Int(price)) : String(price)
+    }
+
+    /// Accepts "12", "7.5" and "7,5", including Arabic digits.
+    private static func parsePrice(_ text: String) -> Double? {
+        let normal = text.replacingOccurrences(of: ",", with: ".")
+        if let value = Double(normal) { return value }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter.number(from: text)?.doubleValue
+    }
+}
+
+// MARK: - Error message (icon + text, never colour alone)
+
+private struct FormError: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.circle.fill")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.hawayaError)
+    }
+}
+
+// MARK: - Time slot editor (used by the form and by Manage slots)
+
+struct SlotsEditor: View {
+    @Binding var slots: [Date]
+    @State private var newSlot = SlotsEditor.defaultSlot()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 12) {
+                DatePicker("New slot", selection: $newSlot, in: Date.now...,
+                           displayedComponents: [.date, .hourAndMinute])
+                Button("Add slot") { addSlot() }
+                    .buttonStyle(.hawayaSecondary)
+            }
+            .hawayaCard()
+
+            ForEach(slots.sorted(), id: \.self) { slot in
+                HStack {
+                    Text(slot.formatted(date: .abbreviated, time: .shortened))
+                        .font(.subheadline)
+                    Spacer()
+                    Button {
+                        slots.removeAll { $0 == slot }
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.hawayaError)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Remove slot \(slot.formatted(date: .abbreviated, time: .shortened))")
+                }
+                .padding(.leading, 16)
+                .frame(minHeight: 48)
+                .background(Color.white, in: Capsule())
+            }
+        }
+    }
+
+    private func addSlot() {
+        let calendar = Calendar.current
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: newSlot)
+        guard let slot = calendar.date(from: parts), slot > .now, !slots.contains(slot) else { return }
+        slots.append(slot)
+    }
+
+    /// Tomorrow at 10:00.
+    private static func defaultSlot() -> Date {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
+        return calendar.date(bySettingHour: 10, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+    }
+}
+
+// MARK: - Manage slots
+
+struct ManageSlotsView: View {
+    let listing: Listing
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = ListingStore.shared
+    @State private var slots: [Date]
+    @State private var showError = false
+
+    init(listing: Listing) {
+        self.listing = listing
+        _slots = State(initialValue: listing.slots)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(listing.title).font(.title2.bold())
+
+                SlotsEditor(slots: $slots)
+
+                if showError && slots.isEmpty {
+                    FormError(text: "Add at least one time slot")
+                }
+
+                Button("Save slots") { save() }
+                    .buttonStyle(.hawayaPrimary)
+                    .padding(.top, 4)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.pearl.ignoresSafeArea())
+        .foregroundStyle(Color.ink)
+        .navigationTitle("Manage slots")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func save() {
+        guard !slots.isEmpty else {
+            showError = true
+            return
+        }
+        var updated = store.listing(withID: listing.id) ?? listing
+        updated.slots = slots.sorted()
+        store.update(updated)
+        dismiss()
+    }
+}

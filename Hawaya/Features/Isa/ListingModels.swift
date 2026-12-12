@@ -1,0 +1,152 @@
+//
+//  ListingModels.swift
+//  Hawaya · Owner: Isa Althawadi (202300386)
+//
+//  Sprint 2 · F9: the provider's listings and the store that keeps them.
+//  Only Isa edits this file.
+//
+
+import SwiftUI
+import Observation
+
+// MARK: - Status
+
+enum ListingStatus: String, CaseIterable, Identifiable {
+    case live = "Live"
+    case pending = "Pending"
+    case drafts = "Drafts"
+
+    var id: Self { self }
+    var badge: String { self == .drafts ? "Draft" : rawValue }
+}
+
+// MARK: - Listing
+
+struct Listing: Identifiable {
+    let id: UUID
+    var title: String
+    var price: Double          // BD per person
+    var slots: [Date]
+    var status: ListingStatus
+    var bookingsThisWeek: Int
+    var rating: Double?
+    var reviewCount: Int
+    var tint: Color
+
+    init(id: UUID = UUID(),
+         title: String,
+         price: Double,
+         slots: [Date],
+         status: ListingStatus,
+         bookingsThisWeek: Int = 0,
+         rating: Double? = nil,
+         reviewCount: Int = 0,
+         tint: Color = Color(hex: 0xDDCAAD)) {
+        self.id = id
+        self.title = title
+        self.price = price
+        self.slots = slots
+        self.status = status
+        self.bookingsThisWeek = bookingsThisWeek
+        self.rating = rating
+        self.reviewCount = reviewCount
+        self.tint = tint
+    }
+
+    /// "BD 12" or "BD 7.5"
+    var priceText: String {
+        "BD " + price.formatted(.number.precision(.fractionLength(0...2)))
+    }
+
+    /// The summary line shown on the listing card.
+    var detail: String {
+        let slotText = slots.count == 1 ? "1 slot" : "\(slots.count) slots"
+        switch status {
+        case .live:
+            var text = "\(bookingsThisWeek) bookings this week"
+            if let rating {
+                text += " · ★ \(rating.formatted(.number.precision(.fractionLength(1)))) (\(reviewCount))"
+            }
+            return text
+        case .pending:
+            return "\(priceText) · \(slotText) · Awaiting review"
+        case .drafts:
+            return "\(priceText) · \(slotText) · Not published yet"
+        }
+    }
+}
+
+// MARK: - Sample listings
+
+extension Listing {
+    /// A time `days` from today at `hour`:00.
+    private static func slot(_ days: Int, _ hour: Int) -> Date {
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: .now))!
+        return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
+    }
+
+    static let samples: [Listing] = {
+        var list: [Listing] = []
+
+        // Intro to Pottery comes from the team's shared sample data (Shared/SampleData.swift).
+        if let activity = SampleData.activities.first(where: { $0.provider == "Clay House Studio" }) {
+            let booked = activity.slots.reduce(0) { $0 + activity.maxGroupSize - $1.spotsLeft }
+            list.append(Listing(title: activity.title, price: activity.price,
+                                slots: activity.slots.map(\.start).sorted(),
+                                status: .live, bookingsThisWeek: booked,
+                                rating: activity.rating, reviewCount: activity.reviewCount,
+                                tint: Color(hex: activity.colorHex)))
+        }
+
+        // Sample Activities
+        list += [
+            Listing(title: "Family Pottery Morning", price: 20,
+                    slots: [slot(4, 9), slot(6, 9)],
+                    status: .live, bookingsThisWeek: 7, rating: 4.9, reviewCount: 41,
+                    tint: Color(hex: 0xDDCAAD)),
+            Listing(title: "Weekend Glazing Workshop", price: 18,
+                    slots: [slot(5, 11), slot(6, 11)],
+                    status: .pending),
+            Listing(title: "Kids Clay Party", price: 25,
+                    slots: [slot(7, 15)],
+                    status: .drafts)
+        ]
+        return list
+    }()
+}
+
+// MARK: - Store
+
+/// One copy of the provider's listings, shared by every screen in this feature.
+/// (Admin queue can read the same list.)
+@MainActor
+@Observable
+final class ListingStore {
+    static let shared = ListingStore()
+
+    var listings: [Listing] = Listing.samples
+
+    private init() {}
+
+    func listings(with status: ListingStatus) -> [Listing] {
+        listings.filter { $0.status == status }
+    }
+
+    func listing(withID id: UUID) -> Listing? {
+        listings.first { $0.id == id }
+    }
+
+    func add(_ listing: Listing) {
+        listings.insert(listing, at: 0)
+    }
+
+    func update(_ listing: Listing) {
+        guard let index = listings.firstIndex(where: { $0.id == listing.id }) else { return }
+        listings[index] = listing
+    }
+
+    func delete(_ listing: Listing) {
+        listings.removeAll { $0.id == listing.id }
+    }
+}
