@@ -6,37 +6,6 @@
 
 import SwiftUI
 
-// MARK: - Model
-
-enum ListingStatus: String, CaseIterable, Identifiable {
-    case live = "Live"
-    case pending = "Pending"
-    case drafts = "Drafts"
-
-    var id: Self { self }
-    var badge: String { self == .drafts ? "Draft" : rawValue }
-}
-
-struct Listing: Identifiable {
-    let id = UUID()
-    let title: String
-    let status: ListingStatus
-    let detail: String
-    let tint: Color
-
-    static let samples: [Listing] = [
-        Listing(title: "Intro to Pottery", status: .live,
-                detail: "18 bookings this week · ★ 4.8 (126)", tint: Color(hex: 0xD9A884)),
-        Listing(title: "Family Pottery Morning", status: .live,
-                detail: "7 bookings this week · ★ 4.9 (41)", tint: Color(hex: 0xDDCAAD)),
-        // MARK: Placeholders for pending and drafts
-        Listing(title: "Pending class", status: .pending,
-                detail: "Awaiting review", tint: .sand),
-        Listing(title: "Draft class", status: .drafts,
-                detail: "Not published yet", tint: .sand)
-    ]
-}
-
 // MARK: - Colors (Hawaya style guide)
 
 extension Color {
@@ -59,7 +28,7 @@ extension Color {
 
 struct ProviderListings: View {
     @State private var selected: ListingStatus = .live
-    private let listings = Listing.samples
+    @State private var store = ListingStore.shared
 
     var body: some View {
         ScrollView {
@@ -67,7 +36,14 @@ struct ProviderListings: View {
                 header
                 TodayCard()
                 tabs
-                ForEach(listings.filter { $0.status == selected }) { listing in
+                let shown = store.listings(with: selected)
+                if shown.isEmpty {
+                    Text("No \(selected.rawValue.lowercased()) listings yet")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.stone)
+                        .frame(maxWidth: .infinity, minHeight: 80)
+                }
+                ForEach(shown) { listing in
                     ListingCard(listing: listing)
                 }
             }
@@ -89,8 +65,11 @@ struct ProviderListings: View {
                     .font(.largeTitle.bold())
             }
             Spacer()
-            Button {
-                // TODO: add a new listing
+            NavigationLink {
+                ListingFormView(mode: .add) {
+                    // A new listing is saved as Pending, so show that tab.
+                    selected = .pending
+                }
             } label: {
                 Image(systemName: "plus")
                     .font(.title2)
@@ -105,7 +84,7 @@ struct ProviderListings: View {
     private var tabs: some View {
         HStack(spacing: 0) {
             ForEach(ListingStatus.allCases) { status in
-                let count = listings.filter { $0.status == status }.count
+                let count = store.listings(with: status).count
                 Button {
                     withAnimation(.snappy) { selected = status }
                 } label: {
@@ -217,17 +196,24 @@ struct ListingCard: View {
             }
 
             HStack(spacing: 8) {
-                actionButton("Edit")
-                actionButton("Manage slots")
+                actionButton("Edit") {
+                    ListingFormView(mode: .edit(listing))
+                }
+                actionButton("Manage slots") {
+                    ManageSlotsView(listing: listing)
+                }
             }
         }
         .padding(16)
         .background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 22))
     }
 
-    private func actionButton(_ title: String) -> some View {
-        Button {
-            // TODO: handle action
+    private func actionButton<Destination: View>(
+        _ title: String,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
         } label: {
             Text(title)
                 .font(.subheadline.weight(.semibold))
