@@ -1,0 +1,363 @@
+//
+//  AuthService.swift
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3 · Feature F1
+//
+//  The only file that talks to Firebase.
+//  - Firebase Authentication: create account, log in, reset password,
+//    send and check the email verification link.
+//  - Cloud Firestore: each user in "users/{uid}", and each provider's business
+//    details in "vendors/{uid}" with a status a supervisor changes:
+//    pending → approved or rejected.
+//
+//  Until the Firebase package and GoogleService-Info.plist are added in Xcode,
+//  `isFirebaseOn` is false and the app keeps working in local mode (data saved
+//  on the phone), so nobody's build breaks.
+//
+
+import Foundation
+
+#if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+import FirebaseCore
+import FirebaseAuth
+import FirebaseFirestore
+#endif
+
+/// The signed-in account.
+struct AuthAccount {
+    let uid: String
+    let email: String
+    let isEmailVerified: Bool
+}
+
+/// What is saved about a user in Firestore.
+struct StoredProfile {
+    var name: String
+    var role: UserRole
+    var interests: [String]
+    var governorate: String
+}
+
+/// One provider waiting for (or already given) a supervisor's decision.
+struct VendorRecord: Identifiable, Codable {
+    let uid: String
+    var email: String
+    var emailVerified: Bool
+    var details: VendorDetails
+    var id: String { uid }
+}
+
+/// A message the screens can show directly in the form.
+struct HawayaAuthError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+enum AuthService {
+    /// True once FirebaseApp.configure() has run with a real GoogleService-Info.plist.
+    private(set) static var isFirebaseOn = false
+
+    /// Local mode only: logging in with this email opens the supervisor screens.
+    static let localSupervisorEmail = "admin@hawaya.bh"
+
+    /// Called once when the app starts (HawayaApp.init).
+    static func configure() {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else {
+            print("Hawaya: GoogleService-Info.plist not found, running in local mode.")
+            return
+        }
+        if FirebaseApp.app() == nil { FirebaseApp.configure() }
+        isFirebaseOn = true
+        #endif
+    }
+
+    // MARK: Accounts
+
+    static func createAccount(email: String, password: String, name: String) async throws -> AuthAccount {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let result = try await Auth.auth().createUser(withEmail: email, password: password)
+                let change = result.user.createProfileChangeRequest()
+                change.displayName = name
+                try await change.commitChanges()
+                return account(from: result.user)
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        return localAccount(email: email)
+    }
+
+    static func logIn(email: String, password: String) async throws -> AuthAccount {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let result = try await Auth.auth().signIn(withEmail: email, password: password)
+                return account(from: result.user)
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        return localAccount(email: email)
+    }
+
+    static func sendPasswordReset(email: String) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do { try await Auth.auth().sendPasswordReset(withEmail: email) } catch { throw friendly(error) }
+            return
+        }
+        #endif
+        throw HawayaAuthError(message: "Password reset needs Firebase, which is not set up yet.")
+    }
+
+    static func logOut() {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn { try? Auth.auth().signOut() }
+        #endif
+    }
+
+    // MARK: Email verification (providers)
+
+    /// Emails the verification link to the signed-in user.
+    static func sendVerificationEmail() async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            guard let user = Auth.auth().currentUser else { throw HawayaAuthError(message: "Please log in again.") }
+            do { try await user.sendEmailVerification() } catch { throw friendly(error) }
+        }
+        #endif
+    }
+
+    /// Asks Firebase again whether the link in the email has been tapped.
+    /// The status stays "pending": only a supervisor can approve.
+    static func checkEmailVerified(uid: String) async throws -> Bool {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            guard let user = Auth.auth().currentUser else { throw HawayaAuthError(message: "Please log in again.") }
+            do { try await user.reload() } catch { throw friendly(error) }
+            let verified = Auth.auth().currentUser?.isEmailVerified ?? false
+            if verified {
+                try? await Firestore.firestore().collection("vendors").document(uid)
+                    .setData(["emailVerified": true], merge: true)
+            }
+            return verified
+        }
+        #endif
+        return LocalStore.vendors[uid]?.emailVerified ?? false
+    }
+
+    /// Local mode only: there is no real email to check, so mark it as verified.
+    static func markEmailVerifiedLocally(uid: String) {
+        LocalStore.update(uid) { $0.emailVerified = true }
+    }
+
+    // MARK: Users (Firestore)
+
+    static func saveProfile(uid: String, email: String, profile: StoredProfile) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            let data: [String: Any] = [
+                "name": profile.name,
+                "email": email,
+                "role": profile.role.rawValue,
+                "interests": profile.interests,
+                "governorate": profile.governorate,
+                "updatedAt": FieldValue.serverTimestamp()
+            ]
+            do {
+                try await Firestore.firestore().collection("users").document(uid).setData(data, merge: true)
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+    }
+
+    static func loadProfile(uid: String) async -> StoredProfile? {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            guard let data = try? await Firestore.firestore().collection("users").document(uid).getDocument().data()
+            else { return nil }
+            return StoredProfile(
+                name: data["name"] as? String ?? "",
+                role: UserRole(rawValue: data["role"] as? String ?? "") ?? .explorer,
+                interests: data["interests"] as? [String] ?? [],
+                governorate: data["governorate"] as? String ?? "Capital"
+            )
+        }
+        #endif
+        return nil
+    }
+
+    // MARK: Vendors (Firestore)
+
+    /// Saves (or re-sends) the business details. The status always goes back to "pending".
+    static func saveVendor(uid: String, email: String, details: VendorDetails) async throws {
+        var details = details
+        details.status = .pending
+        details.reviewNote = ""
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            var data = firestoreData(details)
+            data["email"] = email
+            data["submittedAt"] = FieldValue.serverTimestamp()
+            do {
+                try await Firestore.firestore().collection("vendors").document(uid).setData(data, merge: true)
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        let verified = LocalStore.vendors[uid]?.emailVerified ?? false
+        LocalStore.save(VendorRecord(uid: uid, email: email, emailVerified: verified, details: details))
+    }
+
+    static func loadVendor(uid: String) async -> VendorDetails? {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            guard let data = try? await Firestore.firestore().collection("vendors").document(uid).getDocument().data()
+            else { return nil }
+            return vendorDetails(from: data)
+        }
+        #endif
+        return LocalStore.vendors[uid]?.details
+    }
+
+    /// For the supervisor: every provider still waiting for a decision, oldest first.
+    static func pendingVendors() async throws -> [VendorRecord] {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let snapshot = try await Firestore.firestore().collection("vendors")
+                    .whereField("status", isEqualTo: VendorStatus.pending.rawValue)
+                    .getDocuments()
+                return snapshot.documents.compactMap { document in
+                    let data = document.data()
+                    guard let details = vendorDetails(from: data) else { return nil }
+                    return VendorRecord(uid: document.documentID,
+                                        email: data["email"] as? String ?? "",
+                                        emailVerified: data["emailVerified"] as? Bool ?? false,
+                                        details: details)
+                }
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        return LocalStore.vendors.values
+            .filter { $0.details.status == .pending }
+            .sorted { $0.details.businessName < $1.details.businessName }
+    }
+
+    /// For the supervisor: approve or reject a provider, with a note they will see.
+    static func setVendorStatus(uid: String, status: VendorStatus, note: String) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            let data: [String: Any] = [
+                "status": status.rawValue,
+                "reviewNote": note,
+                "reviewedBy": Auth.auth().currentUser?.email ?? "",
+                "reviewedAt": FieldValue.serverTimestamp()
+            ]
+            do {
+                try await Firestore.firestore().collection("vendors").document(uid).setData(data, merge: true)
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        LocalStore.update(uid) {
+            $0.details.status = status
+            $0.details.reviewNote = note
+        }
+    }
+
+    // MARK: Helpers
+
+    /// Local mode: any email and password work, like in Sprint 2.
+    private static func localAccount(email: String) -> AuthAccount {
+        AuthAccount(uid: "local-" + email.lowercased(), email: email, isEmailVerified: false)
+    }
+
+    private static func vendorDetails(from data: [String: Any]) -> VendorDetails? {
+        guard let name = data["businessName"] as? String else { return nil }
+        return VendorDetails(
+            businessName: name,
+            crNumber: data["crNumber"] as? String ?? "",
+            phone: data["phone"] as? String ?? "",
+            category: data["category"] as? String ?? "",
+            governorate: data["governorate"] as? String ?? "Capital",
+            about: data["about"] as? String ?? "",
+            status: VendorStatus(rawValue: data["status"] as? String ?? "") ?? .pending,
+            reviewNote: data["reviewNote"] as? String ?? ""
+        )
+    }
+
+    private static func firestoreData(_ details: VendorDetails) -> [String: Any] {
+        [
+            "businessName": details.businessName,
+            "crNumber": details.crNumber,
+            "phone": details.phone,
+            "category": details.category,
+            "governorate": details.governorate,
+            "about": details.about,
+            "status": details.status.rawValue,
+            "reviewNote": details.reviewNote
+        ]
+    }
+
+    #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+    private static func account(from user: User) -> AuthAccount {
+        AuthAccount(uid: user.uid, email: user.email ?? "", isEmailVerified: user.isEmailVerified)
+    }
+
+    /// Turns Firebase's error codes into short messages a user understands.
+    private static func friendly(_ error: Error) -> HawayaAuthError {
+        let nsError = error as NSError
+        guard nsError.domain == "FIRAuthErrorDomain", let code = AuthErrorCode(rawValue: nsError.code) else {
+            return HawayaAuthError(message: "Something went wrong. Please try again.")
+        }
+        switch code {
+        case .emailAlreadyInUse: return HawayaAuthError(message: "An account with this email already exists. Log in instead.")
+        case .invalidEmail: return HawayaAuthError(message: "That email doesn't look right.")
+        case .weakPassword: return HawayaAuthError(message: "Choose a stronger password (at least 8 characters).")
+        case .wrongPassword, .invalidCredential, .userNotFound:
+            return HawayaAuthError(message: "Email or password is incorrect.")
+        case .networkError: return HawayaAuthError(message: "No internet connection. Check it and try again.")
+        case .tooManyRequests: return HawayaAuthError(message: "Too many tries. Wait a minute and try again.")
+        default: return HawayaAuthError(message: "Something went wrong. Please try again.")
+        }
+    }
+    #endif
+}
+
+/// Local mode only: vendors saved on this phone, so the approval flow can be
+/// shown without Firebase (sign up a provider, then log in as admin@hawaya.bh).
+private enum LocalStore {
+    private static let key = "localVendors"
+
+    static var vendors: [String: VendorRecord] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let saved = try? JSONDecoder().decode([String: VendorRecord].self, from: data)
+        else { return [:] }
+        return saved
+    }
+
+    static func save(_ record: VendorRecord) {
+        var all = vendors
+        all[record.uid] = record
+        UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: key)
+    }
+
+    static func update(_ uid: String, change: (inout VendorRecord) -> Void) {
+        guard var record = vendors[uid] else { return }
+        change(&record)
+        save(record)
+    }
+}
