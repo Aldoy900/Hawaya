@@ -2,19 +2,33 @@
 //  LogModels.swift
 //  Hawaya · Owner: Abdulla Albuti (202401334) · F7 Hobby log and badges
 //
-//  The data behind My Log: the activities the user has completed and the
-//  badges they can earn.
+//  The data behind My Log: the activities the user has completed, and
+//  everything worked out from them.
+//
+//  Sprint 3 (after tutor feedback that badges ran out and gave no reason to
+//  come back):
+//  - Badges now have 5 levels (Bronze → Diamond) instead of being finished
+//    once, so there is always a next level.
+//  - XP and an Explorer level that never runs out.
+//  - A weekly challenge that changes every week, with bonus XP.
+//  - A week streak (weeks in a row with at least one activity).
+//  - "Next up": an activity suggestion that moves the user forward.
+//  - The log is saved on the phone, so progress is kept between visits.
 //
 
 import Foundation
 import Observation
 
+// MARK: - Log entries
+
 /// One activity the user has completed.
-struct LogEntry: Identifiable, Hashable {
+struct LogEntry: Identifiable, Hashable, Codable {
     let id: UUID
     let activityTitle: String
     let hobby: String
     let area: String
+    let governorate: String
+    let isIndoor: Bool
     let date: Date
     let hours: Double
     let symbol: String
@@ -26,6 +40,8 @@ struct LogEntry: Identifiable, Hashable {
         activityTitle = activity.title
         hobby = activity.hobby
         area = activity.area
+        governorate = activity.governorate
+        isIndoor = activity.isIndoor
         date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
         hours = activity.durationHours
         symbol = activity.symbol
@@ -33,102 +49,362 @@ struct LogEntry: Identifiable, Hashable {
     }
 }
 
-/// What the user has to do to unlock a badge.
-enum BadgeRule: Hashable {
-    case activities(Int)   // complete this many activities
-    case hobbies(Int)      // try this many different hobbies
-    case areas(Int)        // visit this many different areas
+// MARK: - Badges with levels
 
-    var target: Int {
-        switch self {
-        case .activities(let n), .hobbies(let n), .areas(let n): n
-        }
-    }
+/// What a badge counts.
+enum BadgeMetric: Hashable {
+    case activities, hobbies, areas, hours, streak, challenges
 }
 
-/// An achievement badge shown in the badge grid.
-/// Sprint 4: a badge is no longer marked earned by hand. It unlocks by
-/// itself when the user's log meets its rule.
+/// A badge with 5 levels. Each level needs a bigger number than the last.
 struct Badge: Identifiable, Hashable {
     let id: String
     let name: String
     let symbol: String
-    let howToEarn: String
-    let rule: BadgeRule
+    /// What counts towards it, e.g. "Activities completed".
+    let counts: String
+    let metric: BadgeMetric
+    /// The number needed for each level, Bronze first.
+    let targets: [Int]
+
+    static let levelNames = ["Bronze", "Silver", "Gold", "Platinum", "Diamond"]
+    /// Medal colour for each level (hex), Bronze first.
+    static let levelColors = ["B87333", "8E9AA6", "D4A017", "5B8FA8", "6FC3DF"]
 
     static let all: [Badge] = [
-        Badge(id: "first", name: "First Step", symbol: "shoeprints.fill",
-              howToEarn: "Complete your first activity.", rule: .activities(1)),
-        Badge(id: "three", name: "Explorer", symbol: "safari.fill",
-              howToEarn: "Complete 3 activities.", rule: .activities(3)),
+        Badge(id: "explorer", name: "Explorer", symbol: "figure.walk",
+              counts: "Activities completed", metric: .activities, targets: [1, 5, 10, 25, 50]),
         Badge(id: "hobbies", name: "Hobby Hopper", symbol: "sparkles",
-              howToEarn: "Try 3 different hobbies.", rule: .hobbies(3)),
-        Badge(id: "five", name: "Regular", symbol: "flame.fill",
-              howToEarn: "Complete 5 activities.", rule: .activities(5)),
-        Badge(id: "areas", name: "Island Adventurer", symbol: "sun.max.fill",
-              howToEarn: "Do activities in 4 different areas of Bahrain.", rule: .areas(4)),
-        Badge(id: "ten", name: "Hawaya Hero", symbol: "trophy.fill",
-              howToEarn: "Complete 10 activities.", rule: .activities(10))
+              counts: "Different hobbies tried", metric: .hobbies, targets: [2, 3, 5, 8, 12]),
+        Badge(id: "areas", name: "Island Adventurer", symbol: "map.fill",
+              counts: "Different areas of Bahrain visited", metric: .areas, targets: [2, 4, 6, 8, 10]),
+        Badge(id: "hours", name: "Time Well Spent", symbol: "clock.fill",
+              counts: "Hours spent on activities", metric: .hours, targets: [5, 10, 25, 50, 100]),
+        Badge(id: "streak", name: "Weekly Warrior", symbol: "flame.fill",
+              counts: "Weeks in a row with an activity", metric: .streak, targets: [2, 4, 8, 12, 26]),
+        Badge(id: "challenges", name: "Challenger", symbol: "flag.checkered",
+              counts: "Weekly challenges completed", metric: .challenges, targets: [1, 3, 5, 10, 20])
     ]
 }
 
-/// Keeps the user's hobby log while the app is open.
+// MARK: - Weekly challenges
+
+/// A goal for one week. A different one is picked every week.
+struct WeeklyChallenge: Hashable {
+    enum Kind: Hashable {
+        case activities(Int)        // do this many activities this week
+        case newHobby               // try a hobby you have never done
+        case outdoor                // do an outdoor activity
+        case indoor                 // do an indoor activity
+        case governorate(String)    // do an activity in this governorate
+    }
+
+    let title: String
+    let detail: String
+    let symbol: String
+    let kind: Kind
+
+    var target: Int {
+        if case .activities(let n) = kind { return n }
+        return 1
+    }
+
+    /// Bonus XP for finishing a weekly challenge.
+    static let bonusXP = 50
+
+    static let all: [WeeklyChallenge] = [
+        WeeklyChallenge(title: "Double up", detail: "Do 2 activities this week.",
+                        symbol: "2.circle.fill", kind: .activities(2)),
+        WeeklyChallenge(title: "Something new", detail: "Try a hobby you've never done before.",
+                        symbol: "sparkles", kind: .newHobby),
+        WeeklyChallenge(title: "Get outside", detail: "Do an outdoor activity this week.",
+                        symbol: "sun.max.fill", kind: .outdoor),
+        WeeklyChallenge(title: "Head north", detail: "Do an activity in the Northern Governorate.",
+                        symbol: "location.north.fill", kind: .governorate("Northern")),
+        WeeklyChallenge(title: "Stay in", detail: "Do an indoor activity this week.",
+                        symbol: "house.fill", kind: .indoor),
+        WeeklyChallenge(title: "Muharraq week", detail: "Do an activity in Muharraq.",
+                        symbol: "building.columns.fill", kind: .governorate("Muharraq")),
+        WeeklyChallenge(title: "Busy week", detail: "Do 3 activities this week.",
+                        symbol: "3.circle.fill", kind: .activities(3)),
+        WeeklyChallenge(title: "Southern skies", detail: "Do an activity in the Southern Governorate.",
+                        symbol: "moon.stars.fill", kind: .governorate("Southern"))
+    ]
+
+    /// The challenge for the week that contains `date`. It changes every week.
+    static func forWeek(of date: Date) -> WeeklyChallenge {
+        let week = Calendar.current.component(.weekOfYear, from: date)
+        return all[week % all.count]
+    }
+}
+
+/// Something that happened when an activity was logged, to celebrate it.
+enum LogMilestone: Hashable {
+    case levelUp(Int)
+    case badgeLevel(Badge, Int)     // the badge and its new level (1 = Bronze)
+    case challengeDone(WeeklyChallenge)
+
+    var text: String {
+        switch self {
+        case .levelUp(let level):
+            return "You reached Level \(level)!"
+        case .badgeLevel(let badge, let level):
+            return "\(badge.name) is now \(Badge.levelNames[level - 1])."
+        case .challengeDone(let challenge):
+            return "Weekly challenge \"\(challenge.title)\" done: +\(WeeklyChallenge.bonusXP) XP."
+        }
+    }
+}
+
+// MARK: - The hobby log
+
+/// Keeps the user's hobby log, saves it on the phone, and works out stats,
+/// XP, levels, badges, the streak and the weekly challenge from it.
 @Observable
 final class HobbyLog {
-    var entries: [LogEntry] = HobbyLog.samples
-    let badges: [Badge] = Badge.all
+    /// Newest first.
+    private(set) var entries: [LogEntry]
 
-    // MARK: - Stats shown at the top of My Log
+    private static let saveKey = "hawaya.abdulla.hobbyLog"
+
+    /// Loads the saved log, or four sample past activities the first time.
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.saveKey),
+           let saved = try? JSONDecoder().decode([LogEntry].self, from: data) {
+            entries = saved
+        } else {
+            entries = Self.samples
+        }
+    }
+
+    // MARK: Stats
 
     var activityCount: Int { entries.count }
-
     var totalHours: Double { entries.reduce(0) { $0 + $1.hours } }
-
-    /// How many different hobbies the user has tried.
     var hobbyCount: Int { Set(entries.map(\.hobby)).count }
-
-    /// How many different areas the user has visited.
     var areaCount: Int { Set(entries.map(\.area)).count }
 
-    var earnedBadgeCount: Int { badges.filter { isEarned($0) }.count }
+    // MARK: Weeks and streak
 
-    // MARK: - Badges
+    /// The first moment of the week that contains `date`.
+    func weekStart(of date: Date) -> Date {
+        let calendar = Calendar.current
+        return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
+    }
 
-    /// How far the user is towards a badge, e.g. 4 of 5 activities.
-    func progress(for badge: Badge) -> Int {
-        let current = switch badge.rule {
-        case .activities: activityCount
-        case .hobbies: hobbyCount
-        case .areas: areaCount
+    /// Weeks in a row with at least one activity, counting back from this
+    /// week (or from last week, so the streak isn't lost before the user
+    /// has had a chance to do something this week).
+    var weekStreak: Int {
+        let calendar = Calendar.current
+        let activeWeeks = Set(entries.map { weekStart(of: $0.date) })
+        var week = weekStart(of: .now)
+        if !activeWeeks.contains(week) {
+            week = calendar.date(byAdding: .weekOfYear, value: -1, to: week)!
         }
-        return min(current, badge.rule.target)
+        var streak = 0
+        while activeWeeks.contains(week) {
+            streak += 1
+            week = calendar.date(byAdding: .weekOfYear, value: -1, to: week)!
+        }
+        return streak
     }
 
-    func isEarned(_ badge: Badge) -> Bool {
-        progress(for: badge) >= badge.rule.target
+    // MARK: Weekly challenge
+
+    var currentChallenge: WeeklyChallenge { WeeklyChallenge.forWeek(of: .now) }
+
+    /// Days left until the challenge changes (1 = last day).
+    var daysLeftInWeek: Int {
+        let calendar = Calendar.current
+        let end = calendar.dateInterval(of: .weekOfYear, for: .now)?.end ?? .now
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: .now), to: end).day ?? 1
+        return max(1, days)
     }
 
-    /// Adds a completed activity and returns any badges it unlocked,
-    /// so the screen can celebrate them.
+    /// Whether an activity counts towards a challenge. `tried` is the set of
+    /// hobbies done before, for the "Something new" challenge.
+    func fits(_ activity: Activity, _ challenge: WeeklyChallenge, tried: Set<String>) -> Bool {
+        switch challenge.kind {
+        case .activities: return true
+        case .newHobby: return !tried.contains(activity.hobby)
+        case .outdoor: return !activity.isIndoor
+        case .indoor: return activity.isIndoor
+        case .governorate(let name): return activity.governorate == name
+        }
+    }
+
+    /// How far the user is with a week's challenge, e.g. 1 of 2.
+    func challengeProgress(forWeekStarting week: Date) -> (done: Int, target: Int) {
+        let challenge = WeeklyChallenge.forWeek(of: week)
+        let thisWeek = entries.filter { weekStart(of: $0.date) == week }
+        var done = 0
+        switch challenge.kind {
+        case .activities:
+            done = thisWeek.count
+        case .newHobby:
+            // A hobby counts as new if no activity before this week used it.
+            let earlierHobbies = Set(entries.filter { $0.date < week }.map(\.hobby))
+            done = thisWeek.contains { !earlierHobbies.contains($0.hobby) } ? 1 : 0
+        case .outdoor:
+            done = thisWeek.contains { !$0.isIndoor } ? 1 : 0
+        case .indoor:
+            done = thisWeek.contains { $0.isIndoor } ? 1 : 0
+        case .governorate(let name):
+            done = thisWeek.contains { $0.governorate == name } ? 1 : 0
+        }
+        return (min(done, challenge.target), challenge.target)
+    }
+
+    var currentChallengeProgress: (done: Int, target: Int) {
+        challengeProgress(forWeekStarting: weekStart(of: .now))
+    }
+
+    var isCurrentChallengeDone: Bool {
+        let progress = currentChallengeProgress
+        return progress.done >= progress.target
+    }
+
+    /// How many weeks' challenges the user has finished.
+    var challengesCompleted: Int {
+        Set(entries.map { weekStart(of: $0.date) })
+            .filter { week in
+                let progress = challengeProgress(forWeekStarting: week)
+                return progress.done >= progress.target
+            }
+            .count
+    }
+
+    // MARK: XP and level
+
+    /// XP from the whole log: 10 per activity, +20 for a new hobby,
+    /// +15 for a new area, +50 for each weekly challenge finished.
+    var totalXP: Int {
+        var xp = 0
+        var hobbiesSeen: Set<String> = []
+        var areasSeen: Set<String> = []
+        for entry in entries.sorted(by: { $0.date < $1.date }) {
+            xp += 10
+            if hobbiesSeen.insert(entry.hobby).inserted { xp += 20 }
+            if areasSeen.insert(entry.area).inserted { xp += 15 }
+        }
+        return xp + challengesCompleted * WeeklyChallenge.bonusXP
+    }
+
+    /// Every 100 XP is a new level, with no top level.
+    static let xpPerLevel = 100
+    var level: Int { totalXP / Self.xpPerLevel + 1 }
+    var xpIntoLevel: Int { totalXP % Self.xpPerLevel }
+
+    /// A title for the level, shown under the number.
+    var levelTitle: String {
+        switch level {
+        case 1...2: return "Curious Beginner"
+        case 3...5: return "Weekend Explorer"
+        case 6...9: return "Hobby Enthusiast"
+        default: return "Hawaya Legend"
+        }
+    }
+
+    // MARK: Badge levels
+
+    /// The number a badge counts, e.g. 4 activities.
+    func value(for metric: BadgeMetric) -> Int {
+        switch metric {
+        case .activities: return activityCount
+        case .hobbies: return hobbyCount
+        case .areas: return areaCount
+        case .hours: return Int(totalHours)
+        case .streak: return weekStreak
+        case .challenges: return challengesCompleted
+        }
+    }
+
+    /// The level reached on a badge: 0 = locked, 1 = Bronze … 5 = Diamond.
+    func level(of badge: Badge) -> Int {
+        let value = value(for: badge.metric)
+        return badge.targets.filter { value >= $0 }.count
+    }
+
+    /// The number needed for the next level, or nil at Diamond.
+    func nextTarget(for badge: Badge) -> Int? {
+        let current = level(of: badge)
+        return current < badge.targets.count ? badge.targets[current] : nil
+    }
+
+    var badgeLevelsEarned: Int { Badge.all.reduce(0) { $0 + level(of: $1) } }
+    var maxBadgeLevels: Int { Badge.all.reduce(0) { $0 + $1.targets.count } }
+
+    // MARK: Next up
+
+    /// An activity that moves the user forward, and why. The weekly
+    /// challenge comes first, then a new hobby, then a new area.
+    var nextSuggestion: (activity: Activity, reason: String)? {
+        let tried = Set(entries.map(\.hobby))
+        let visited = Set(entries.map(\.area))
+        let challenge = currentChallenge
+
+        if !isCurrentChallengeDone,
+           let pick = SampleData.activities.first(where: { fits($0, challenge, tried: tried) }) {
+            return (pick, "Counts towards this week's challenge, \"\(challenge.title)\".")
+        }
+        if let pick = SampleData.activities.first(where: { !tried.contains($0.hobby) }) {
+            return (pick, "A new hobby: +20 XP and closer to the next Hobby Hopper level.")
+        }
+        if let pick = SampleData.activities.first(where: { !visited.contains($0.area) }) {
+            return (pick, "A new area: +15 XP and closer to the next Island Adventurer level.")
+        }
+        if let pick = SampleData.activities.first {
+            return (pick, "Keep your \(weekStreak)-week streak going.")
+        }
+        return nil
+    }
+
+    // MARK: Changing the log
+
+    /// Adds a completed activity, saves the log and returns what it unlocked.
     @discardableResult
-    func logActivity(_ activity: Activity) -> [Badge] {
-        let lockedBefore = badges.filter { !isEarned($0) }
+    func logActivity(_ activity: Activity) -> [LogMilestone] {
+        let levelBefore = level
+        let badgeLevelsBefore = Badge.all.map { level(of: $0) }
+        let challengeWasDone = isCurrentChallengeDone
+
         entries.insert(LogEntry(activity: activity, daysAgo: 0), at: 0)
-        return lockedBefore.filter { isEarned($0) }
+        save()
+
+        var milestones: [LogMilestone] = []
+        if !challengeWasDone && isCurrentChallengeDone {
+            milestones.append(.challengeDone(currentChallenge))
+        }
+        for (index, badge) in Badge.all.enumerated() where level(of: badge) > badgeLevelsBefore[index] {
+            milestones.append(.badgeLevel(badge, level(of: badge)))
+        }
+        if level > levelBefore {
+            milestones.append(.levelUp(level))
+        }
+        return milestones
     }
 
-    /// The text shared by the "Share progress" button.
+    private func save() {
+        if let data = try? JSONEncoder().encode(entries) {
+            UserDefaults.standard.set(data, forKey: Self.saveKey)
+        }
+    }
+
+    // MARK: Sharing
+
+    /// The text that goes with the shared progress image.
     var shareText: String {
-        let earned = badges.filter { isEarned($0) }.map(\.name).joined(separator: ", ")
-        return "I've done \(activityCount) activities and tried \(hobbyCount) hobbies in Bahrain on Hawaya! "
-            + "Badges: \(earned.isEmpty ? "none yet" : earned)."
+        "I'm Level \(level) on Hawaya with \(activityCount) activities and \(hobbyCount) hobbies tried in Bahrain, "
+            + "and a \(weekStreak)-week streak! #Hawaya"
     }
 
-    /// Four sample past activities, newest first.
+    /// Four sample past activities, newest first, one per week so the
+    /// streak starts at a few weeks.
     static let samples: [LogEntry] = [
         LogEntry(activity: SampleData.activities[1], daysAgo: 6),    // Sunset Kayaking
-        LogEntry(activity: SampleData.activities[2], daysAgo: 15),   // Indoor Bouldering
-        LogEntry(activity: SampleData.activities[0], daysAgo: 23),   // Intro to Pottery
-        LogEntry(activity: SampleData.activities[2], daysAgo: 30)    // Indoor Bouldering again
+        LogEntry(activity: SampleData.activities[2], daysAgo: 13),   // Indoor Bouldering
+        LogEntry(activity: SampleData.activities[0], daysAgo: 20),   // Intro to Pottery
+        LogEntry(activity: SampleData.activities[2], daysAgo: 27)    // Indoor Bouldering again
     ]
 }
