@@ -1,13 +1,36 @@
 //
 //  UserSession.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2 · Feature F1
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3 · Feature F1
 //
-//  Remembers who is signed in, their role and their interests.
-//  Everything is saved in UserDefaults, so it is still there after the app restarts.
+//  Remembers who is signed in, their role, their interests and (for providers)
+//  their business details and approval status. Sprint 3: accounts go through
+//  Firebase (AuthService); a copy is kept in UserDefaults so the app opens fast.
 //
 
 import Foundation
 import Observation
+
+/// A supervisor's decision on a provider.
+enum VendorStatus: String, Codable {
+    case pending, approved, rejected
+}
+
+/// A provider's business details, filled in before they can list activities.
+struct VendorDetails: Codable, Equatable {
+    var businessName: String
+    var crNumber: String       // Bahrain commercial registration number
+    var phone: String
+    var category: String       // main hobby, e.g. "Pottery"
+    var governorate: String
+    var about: String
+    var status: VendorStatus = .pending
+    var reviewNote: String = ""   // the supervisor's reason, shown if rejected
+}
+
+/// Which screen the app should show right now (used by AppRootView).
+enum SessionStage {
+    case logIn, onboarding, vendorDetails, verifyEmail, awaitingApproval, ready
+}
 
 @MainActor
 @Observable
@@ -16,6 +39,7 @@ final class UserSession {
 
     private let defaults = UserDefaults.standard
 
+    var uid: String
     var name: String
     var email: String
     var role: UserRole
@@ -23,10 +47,15 @@ final class UserSession {
     var governorate: String
     var isSignedIn: Bool
     var hasFinishedOnboarding: Bool
+    var vendor: VendorDetails?
+    var isEmailVerified: Bool
+    /// True while a rejected provider is fixing their details.
+    var isEditingVendor = false
     /// Activities the user tapped the heart on (kept only while the app runs).
     var savedActivityIDs: Set<UUID> = []
 
     private init() {
+        uid = defaults.string(forKey: "uid") ?? ""
         name = defaults.string(forKey: "name") ?? ""
         email = defaults.string(forKey: "email") ?? ""
         role = UserRole(rawValue: defaults.string(forKey: "role") ?? "") ?? .explorer
@@ -34,23 +63,88 @@ final class UserSession {
         governorate = defaults.string(forKey: "governorate") ?? "Capital"
         isSignedIn = defaults.bool(forKey: "isSignedIn")
         hasFinishedOnboarding = defaults.bool(forKey: "hasFinishedOnboarding")
+        isEmailVerified = defaults.bool(forKey: "isEmailVerified")
+        if let data = defaults.data(forKey: "vendor") {
+            vendor = try? JSONDecoder().decode(VendorDetails.self, from: data)
+        }
     }
 
-    /// Creates the account. Only Explorers go through interest onboarding.
-    func signUp(name: String, email: String, role: UserRole) {
+    /// The screen to show. Providers need three things before Listings opens:
+    /// business details → verified email → a supervisor's approval.
+    var stage: SessionStage {
+        guard isSignedIn else { return .logIn }
+        switch role {
+        case .explorer:
+            return hasFinishedOnboarding ? .ready : .onboarding
+        case .provider:
+            guard let vendor, !isEditingVendor else { return .vendorDetails }
+            guard isEmailVerified else { return .verifyEmail }
+            return vendor.status == .approved ? .ready : .awaitingApproval
+        case .host, .admin:
+            return .ready
+        }
+    }
+
+    // MARK: Sign up and log in
+
+    /// Creates the account, then saves the profile in Firestore.
+    /// Interests always start empty, so the onboarding screen has nothing ticked.
+    func signUp(name: String, email: String, password: String, role: UserRole) async throws {
+        let account = try await AuthService.createAccount(email: email, password: password, name: name)
+        uid = account.uid
         self.name = name
-        self.email = email
+        self.email = account.email
         self.role = role
+        interests = []
+        governorate = "Capital"
+        vendor = nil
+        isEditingVendor = false
+        isEmailVerified = account.isEmailVerified
+        hasFinishedOnboarding = false
         isSignedIn = true
-        hasFinishedOnboarding = role != .explorer
         save()
+        try? await AuthService.saveProfile(uid: uid, email: email, profile: storedProfile)
     }
 
-    func signIn(email: String) {
-        self.email = email
-        if name.isEmpty { name = email.components(separatedBy: "@").first ?? "Explorer" }
+    /// Logs in and loads the saved profile (and business details) from Firestore.
+    func logIn(email: String, password: String) async throws {
+        let account = try await AuthService.logIn(email: email, password: password)
+        uid = account.uid
+        self.email = account.email
+        isEmailVerified = account.isEmailVerified
+        isEditingVendor = false
+
+        if let profile = await AuthService.loadProfile(uid: uid) {
+            name = profile.name
+            role = profile.role
+            interests = profile.interests
+            governorate = profile.governorate
+        } else {
+            name = email.components(separatedBy: "@").first?.capitalized ?? "Explorer"
+            role = .explorer
+            interests = []
+        }
+
+        // Local mode: providers and the supervisor are found from the data on this phone.
+        if !AuthService.isFirebaseOn {
+            if email.lowercased() == AuthService.localSupervisorEmail {
+                role = .admin
+                name = "Hawaya Supervisor"
+            } else if await AuthService.loadVendor(uid: uid) != nil {
+                role = .provider
+            }
+        }
+
+        hasFinishedOnboarding = !interests.isEmpty
+        if role == .provider {
+            vendor = await AuthService.loadVendor(uid: uid)
+        } else {
+            vendor = nil
+        }
+        if role == .provider, !AuthService.isFirebaseOn {
+            isEmailVerified = (try? await AuthService.checkEmailVerified(uid: uid)) ?? false
+        }
         isSignedIn = true
-        hasFinishedOnboarding = true
         save()
     }
 
@@ -59,15 +153,81 @@ final class UserSession {
         self.governorate = governorate
         hasFinishedOnboarding = true
         save()
+        Task { try? await AuthService.saveProfile(uid: uid, email: email, profile: storedProfile) }
     }
 
-    func signOut() {
-        isSignedIn = false
-        hasFinishedOnboarding = false
+    // MARK: Providers
+
+    /// Saves the business details as "pending". The first time, it also emails
+    /// the verification link.
+    func submitVendor(_ details: VendorDetails) async throws {
+        try await AuthService.saveVendor(uid: uid, email: email, details: details)
+        if !isEmailVerified { try await AuthService.sendVerificationEmail() }
+        var saved = details
+        saved.status = .pending
+        saved.reviewNote = ""
+        vendor = saved
+        isEditingVendor = false
         save()
     }
 
+    /// Returns true once the provider has tapped the link in the email.
+    func refreshVerification() async throws -> Bool {
+        isEmailVerified = try await AuthService.checkEmailVerified(uid: uid)
+        save()
+        return isEmailVerified
+    }
+
+    /// Local mode only: Firebase is not set up, so the email cannot be checked.
+    func skipVerificationForDemo() {
+        guard !AuthService.isFirebaseOn else { return }
+        AuthService.markEmailVerifiedLocally(uid: uid)
+        isEmailVerified = true
+        save()
+    }
+
+    /// Loads the supervisor's latest decision. AppRootView opens Listings once approved.
+    func refreshApproval() async {
+        if let latest = await AuthService.loadVendor(uid: uid) {
+            vendor = latest
+            save()
+        }
+    }
+
+    func changeRole(to newRole: UserRole) {
+        role = newRole
+        save()
+        Task { try? await AuthService.saveProfile(uid: uid, email: email, profile: storedProfile) }
+    }
+
+    // MARK: Sign out
+
+    /// Clears the account from this phone, so the next person starts fresh.
+    func signOut() {
+        AuthService.logOut()
+        uid = ""
+        name = ""
+        email = ""
+        role = .explorer
+        interests = []
+        governorate = "Capital"
+        vendor = nil
+        isEditingVendor = false
+        isEmailVerified = false
+        hasFinishedOnboarding = false
+        isSignedIn = false
+        savedActivityIDs = []
+        save()
+    }
+
+    // MARK: Saving
+
+    private var storedProfile: StoredProfile {
+        StoredProfile(name: name, role: role, interests: interests, governorate: governorate)
+    }
+
     func save() {
+        defaults.set(uid, forKey: "uid")
         defaults.set(name, forKey: "name")
         defaults.set(email, forKey: "email")
         defaults.set(role.rawValue, forKey: "role")
@@ -75,5 +235,7 @@ final class UserSession {
         defaults.set(governorate, forKey: "governorate")
         defaults.set(isSignedIn, forKey: "isSignedIn")
         defaults.set(hasFinishedOnboarding, forKey: "hasFinishedOnboarding")
+        defaults.set(isEmailVerified, forKey: "isEmailVerified")
+        defaults.set(try? JSONEncoder().encode(vendor), forKey: "vendor")
     }
 }

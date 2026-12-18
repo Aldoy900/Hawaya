@@ -1,9 +1,10 @@
 //
 //  OnboardingView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2 · Feature F1
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3 · Feature F1
 //
 //  After sign-up, the Explorer picks at least 3 interests and their area.
 //  Continue stays disabled until 3 interests are picked.
+//  Sprint 3: a new account starts with no interests ticked.
 //
 
 import SwiftUI
@@ -65,7 +66,8 @@ struct OnboardingView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            picked = session.interests
+            // New accounts start with nothing ticked; editing from Profile shows the saved ones.
+            picked = isEditing ? session.interests : []
             governorate = session.governorate
         }
     }

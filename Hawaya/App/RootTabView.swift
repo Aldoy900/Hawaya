@@ -3,8 +3,9 @@
 //  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2
 //
 //  The app's tabs, now showing everyone's real screens instead of placeholders:
-//  - Explorers: Discover, Map (Ali), Bookings (Hussain), My Log (Abdulla), Profile.
-//  - Providers: their Listings (Isa) and Profile.
+//  - Explorers: Discover (Sprint 3), Map (Ali), Bookings (Hussain), My Log (Abdulla), Profile.
+//  - Providers: their Listings (Isa) and Profile, once a supervisor approves them.
+//  - Supervisor (Admin): Vendor requests and Profile (Sprint 3).
 //  The shared stores are created once here, so a booking or review made in
 //  one tab is still there in the others.
 //
@@ -21,10 +22,10 @@ struct RootTabView: View {
 
     var body: some View {
         Group {
-            if session.role == .provider {
-                providerTabs
-            } else {
-                explorerTabs   // Host and Admin screens are added in later sprints
+            switch session.role {
+            case .provider: providerTabs
+            case .admin: supervisorTabs
+            default: explorerTabs   // Host screens are added in a later sprint
             }
         }
         .environment(bookingStore)
@@ -35,7 +36,7 @@ struct RootTabView: View {
     private var explorerTabs: some View {
         TabView {
             Tab("Discover", systemImage: "safari") {
-                NavigationStack { ActivityListView() }
+                NavigationStack { DiscoverView() }
             }
             Tab("Map", systemImage: "map") {
                 NavigationStack {
@@ -50,6 +51,18 @@ struct RootTabView: View {
             }
             Tab("My Log", systemImage: "medal") {
                 NavigationStack { MyLogView() }
+            }
+            Tab("Profile", systemImage: "person.crop.circle") {
+                NavigationStack { ProfileView() }
+            }
+        }
+    }
+
+    /// Admin role: the supervisor approves new providers (Sprint 3).
+    private var supervisorTabs: some View {
+        TabView {
+            Tab("Vendors", systemImage: "person.badge.shield.checkmark") {
+                NavigationStack { VendorApprovalsView() }
             }
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack { ProfileView() }

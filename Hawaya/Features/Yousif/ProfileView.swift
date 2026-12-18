@@ -1,10 +1,11 @@
 //
 //  ProfileView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3
 //
 //  The Profile tab: the user's details, their interests (editable), their
 //  reviews (Abdulla's screen), switching role for the demo, and sign out.
 //  The Developer menu is still here for testing.
+//  Sprint 3: Providers see their business details and approval status.
 //
 
 import SwiftUI
@@ -36,6 +37,14 @@ struct ProfileView: View {
                 .padding(.vertical, 6)
             }
 
+            if session.role == .provider, let vendor = session.vendor {
+                Section("My business") {
+                    LabeledContent("Business", value: vendor.businessName)
+                    LabeledContent("CR number", value: vendor.crNumber)
+                    VendorStatusBadge(status: vendor.status)
+                }
+            }
+
             if session.role == .explorer {
                 Section("My interests") {
                     Button {
@@ -58,17 +67,19 @@ struct ProfileView: View {
                 }
             }
 
-            Section {
-                Picker("View the app as", selection: Binding(
-                    get: { session.role },
-                    set: { session.role = $0; session.save() }
-                )) {
-                    ForEach([UserRole.explorer, .provider]) { Text($0.title).tag($0) }
+            if session.role != .admin {
+                Section {
+                    Picker("View the app as", selection: Binding(
+                        get: { session.role },
+                        set: { session.changeRole(to: $0) }
+                    )) {
+                        ForEach([UserRole.explorer, .provider]) { Text($0.title).tag($0) }
+                    }
+                } header: {
+                    Text("Switch role")
+                } footer: {
+                    Text("For the demo: see the Explorer and Provider sides of Hawaya.")
                 }
-            } header: {
-                Text("Switch role")
-            } footer: {
-                Text("For the demo: see the Explorer and Provider sides of Hawaya.")
             }
 
             Section {

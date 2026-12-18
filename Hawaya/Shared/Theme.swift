@@ -1,6 +1,6 @@
 //
 //  Theme.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 1
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 1, colours added Sprint 3
 //
 //  Colours and button styles copied from the Figma style guide, so every
 //  member's screens look the same without depending on each other.
@@ -30,6 +30,12 @@ extension Color {
     static let hawayaCoral = Color(hex: "E0603F")       // hearts, stars
     static let hawayaError = Color(hex: "B42318")       // errors, destructive actions
     static let hawayaErrorLight = Color(hex: "FCEBE7")
+    // Sprint 3: named so login, sign-up and provider screens use the same colours
+    static let hawayaSurface = Color.white              // cards and text fields
+    static let hawayaTealTint = Color(hex: "F0F7F6")    // selected card background
+    static let hawayaSand = Color(hex: "F2C98A")        // logo sparkle
+    static let hawayaSuccess = Color(hex: "1E7B4A")     // approved badge
+    static let hawayaSuccessLight = Color(hex: "E3F2E9")
 }
 
 /// The big full-width teal button (56 pt tall), e.g. "Create account".

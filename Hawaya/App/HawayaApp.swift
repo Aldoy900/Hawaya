@@ -1,15 +1,19 @@
 //
 //  HawayaApp.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3
 //
-//  The app's starting point. AppRootView shows sign-up first if nobody is
-//  signed in, otherwise the tab bar.
+//  The app's starting point. Sprint 3: connects to Firebase first, then
+//  AppRootView shows Log in or the tab bar.
 //
 
 import SwiftUI
 
 @main
 struct HawayaApp: App {
+    init() {
+        AuthService.configure()
+    }
+
     var body: some Scene {
         WindowGroup {
             AppRootView()
