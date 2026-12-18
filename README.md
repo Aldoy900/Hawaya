@@ -3,7 +3,7 @@
 Hawaya is an iOS app for discovering, booking and celebrating hobbies and life experiences in Bahrain.
 IT8108 Mobile Programming · Section 04 · Group 2 · Brief 3 (Hobbies & Life Experiences).
 
-Built with SwiftUI for iOS 26 or later, in Xcode 26.6 or 27. The app uses sample data and needs no server or account.
+Built with SwiftUI for iOS 26 or later, in Xcode 26.6 or 27. Accounts and profiles use Firebase (Authentication and Cloud Firestore); activities still use sample data. **Read [FIREBASE.md](FIREBASE.md) first.**
 
 ## Team and features
 
@@ -17,8 +17,8 @@ Built with SwiftUI for iOS 26 or later, in Xcode 26.6 or 27. The app uses sample
 
 ## Run it
 
-1. Open `Hawaya.xcodeproj` in Xcode.
-2. Pick an iPhone simulator and press Cmd+R.
+1. Open `Hawaya.xcodeproj` in Xcode and wait for it to download the Firebase packages (first time only).
+2. Pick an iPhone simulator and press Cmd+R. Log in, or tap "Create an account".
 3. For the map, set the simulator's location: Features → Location → Custom Location → 26.2235, 50.5876.
 4. Every member's screens can also be opened from Profile → Developer menu.
 
