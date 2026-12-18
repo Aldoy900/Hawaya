@@ -67,6 +67,11 @@ enum AuthService {
             return
         }
         if FirebaseApp.app() == nil { FirebaseApp.configure() }
+        // Keep Firestore's cache in memory: its on-disk database (LevelDB) crashed
+        // the app on the Simulator when it could not be opened.
+        let settings = FirestoreSettings()
+        settings.cacheSettings = MemoryCacheSettings()
+        Firestore.firestore().settings = settings
         isFirebaseOn = true
         #endif
     }
