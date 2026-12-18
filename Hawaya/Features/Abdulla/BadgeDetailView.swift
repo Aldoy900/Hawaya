@@ -2,9 +2,9 @@
 //  BadgeDetailView.swift
 //  Hawaya · Owner: Abdulla Albuti (202401334) · F7 Hobby log and badges
 //
-//  Sprint 4: the sheet that opens when a badge is tapped. A locked badge
-//  shows how to earn it and how close the user is; an earned badge
-//  says well done.
+//  The sheet that opens when a badge is tapped.
+//  Sprint 3: shows all 5 levels of the badge (Bronze → Diamond), which
+//  ones are reached, and how far the user is from the next one.
 //
 
 import SwiftUI
@@ -16,45 +16,63 @@ struct BadgeDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let earned = log.isEarned(badge)
-        let current = log.progress(for: badge)
-        let target = badge.rule.target
+        let level = log.level(of: badge)
+        let value = log.value(for: badge.metric)
 
-        VStack(spacing: 16) {
-            BadgeTile(badge: badge, isEarned: earned)
-                .frame(width: 120)
+        ScrollView {
+            VStack(spacing: 16) {
+                BadgeTile(badge: badge, level: level, progress: 1)
+                    .frame(width: 130)
+                    .padding(.top, 8)
 
-            Text(earned ? "You earned this badge!" : "Locked")
-                .font(.title3.bold())
-                .foregroundStyle(Color.hawayaInk)
+                Text(badge.counts)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.hawayaMuted)
 
-            Text(badge.howToEarn)
-                .font(.body)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.hawayaMuted)
-
-            if !earned {
-                VStack(spacing: 6) {
-                    ProgressView(value: Double(current), total: Double(target))
-                        .tint(Color.hawayaTeal)
-                    Text("\(current) of \(target) done · \(target - current) to go")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.hawayaMuted)
+                if let next = log.nextTarget(for: badge) {
+                    Text("\(value) so far · \(next - value) more for \(Badge.levelNames[level])")
+                        .font(.headline)
+                        .foregroundStyle(Color.hawayaInk)
+                } else {
+                    Text("Diamond reached. You've maxed out this badge!")
+                        .font(.headline)
+                        .foregroundStyle(Color.hawayaTeal)
                 }
-                .padding(.horizontal, 24)
+
+                // The 5 levels as a ladder.
+                VStack(spacing: 8) {
+                    ForEach(Array(badge.targets.enumerated()), id: \.offset) { index, target in
+                        let reached = index < level
+                        HStack(spacing: 12) {
+                            Image(systemName: reached ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(reached ? Color(hex: Badge.levelColors[index]) : Color.hawayaBorder)
+                                .font(.title3)
+                            Text(Badge.levelNames[index])
+                                .font(.headline)
+                                .foregroundStyle(reached ? Color.hawayaInk : Color.hawayaMuted)
+                            Spacer()
+                            Text("\(target)")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(Color.hawayaMuted)
+                        }
+                        .padding(12)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue(reached ? "Reached" : "Not reached")
+                    }
+                }
+
+                Button("Close") { dismiss() }
+                    .buttonStyle(.hawayaSecondary)
+                    .padding(.top, 8)
             }
-
-            Spacer(minLength: 0)
-
-            Button("Close") { dismiss() }
-                .buttonStyle(.hawayaSecondary)
+            .padding(24)
         }
-        .padding(24)
         .background(Color.hawayaBackground)
     }
 }
 
 #Preview {
-    BadgeDetailView(badge: Badge.all[3])
+    BadgeDetailView(badge: Badge.all[1])
         .environment(HobbyLog())
 }
