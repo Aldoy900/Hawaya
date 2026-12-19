@@ -13,5 +13,8 @@ struct IsaDevScreens: View {
         NavigationLink("F9 · Provider Listings") {
             ProviderListings()
         }
-    }
-}
+        NavigationLink("F10 · Admin queue") {
+                  AdminQueueView()
+              }
+          }
+      }
