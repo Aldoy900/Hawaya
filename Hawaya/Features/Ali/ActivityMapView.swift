@@ -1,8 +1,9 @@
 //
 //  ActivityMapView.swift
-//  Hawaya – Sprint 2 (F3 Map and location-based recommendations)
+//  Hawaya – Sprint 2/3 (F3 Map and location-based recommendations)
 //
-//  Interactive map: the team's shared activities, tappable pins with a card,
+//  Interactive map: opens on the user's location (blue dot), a circle for the
+//  chosen distance, the nearest activity marked, tappable pins with a card,
 //  Map/List switch, distance filter, and empty / location-off messages.
 //  Requires iOS 17+.
 //
@@ -11,7 +12,6 @@ import SwiftUI
 import MapKit
 
 // MARK: - Adapter for the team's shared Activity model
-// If your Activity uses different property names, change them HERE only.
 
 extension Activity {
     var mapTitle: String { title }
@@ -66,13 +66,15 @@ struct ActivityMapView: View {
         fallback: .region(
             MKCoordinateRegion(
                 center: LocationManager.manama.coordinate,
-                span: MKCoordinateSpan(latitudeDelta: 0.12, longitudeDelta: 0.12)
+                span: MKCoordinateSpan(latitudeDelta: 0.2, longitudeDelta: 0.2)
             )
         )
     )
     @State private var mode: MapMode = .map
     @State private var distanceOption: DistanceOption = .km10
     @State private var selectedID: Activity.ID?
+    @State private var detailActivity: Activity?
+    @State private var didCenterOnUser = false
 
     /// Keeps only nearby activities and sorts them nearest first.
     private var nearby: [(activity: Activity, distance: CLLocationDistance)] {
@@ -84,6 +86,8 @@ struct ActivityMapView: View {
             }
             .sorted { $0.1 < $1.1 }                                        // nearest first
     }
+
+    private var nearest: (activity: Activity, distance: CLLocationDistance)? { nearby.first }
 
     private var selected: (activity: Activity, distance: CLLocationDistance)? {
         nearby.first { $0.activity.id == selectedID }
@@ -99,7 +103,50 @@ struct ActivityMapView: View {
             overlays
         }
         .safeAreaInset(edge: .top) { controls }
-        .onAppear { location.requestPermission() }
+        .onAppear {
+            location.requestPermission()
+            if location.userLocation != nil {
+                didCenterOnUser = true
+                recenter(animated: false)
+            }
+        }
+        // First real location fix: move the map to the user.
+        .onChange(of: location.userLocation) { _, newValue in
+            if newValue != nil && !didCenterOnUser {
+                didCenterOnUser = true
+                recenter()
+            }
+        }
+        // New distance: zoom the map to fit that distance around the user.
+        .onChange(of: distanceOption) {
+            selectedID = nil
+            recenter()
+        }
+        .navigationDestination(item: $detailActivity) { activity in
+            ActivityDetailsView(activity: activity,
+                                distance: location.distance(to: activity.coordinate))
+        }
+    }
+
+    /// Centres the map on the user (or Manama if location is off),
+    /// zoomed so the chosen distance fits on screen.
+    private func recenter(animated: Bool = true) {
+        let center = location.referenceLocation.coordinate
+        let delta: Double
+        if let km = distanceOption.km {
+            delta = max(km * 2.6 / 111.0, 0.02)       // about 111 km per degree
+        } else {
+            delta = 0.5                               // all of Bahrain
+        }
+        let region = MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(latitudeDelta: delta, longitudeDelta: delta)
+        )
+        if animated {
+            withAnimation(.easeInOut(duration: 0.6)) { position = .region(region) }
+        } else {
+            position = .region(region)
+        }
     }
 
     // MARK: Top controls
@@ -116,7 +163,6 @@ struct ActivityMapView: View {
                 ForEach(DistanceOption.allCases) { option in
                     Button {
                         distanceOption = option
-                        selectedID = nil
                     } label: {
                         if option == distanceOption {
                             Label(option.label, systemImage: "checkmark")
@@ -147,12 +193,20 @@ struct ActivityMapView: View {
 
     private var mapLayer: some View {
         Map(position: $position) {
-            UserAnnotation()                               // blue dot
+            UserAnnotation()                               // blue dot = my location
+
+            // Circle showing the chosen distance around me.
+            if let km = distanceOption.km {
+                MapCircle(center: location.referenceLocation.coordinate, radius: km * 1000)
+                    .foregroundStyle(Color.hawayaTeal.opacity(0.08))
+                    .stroke(Color.hawayaTeal.opacity(0.5), lineWidth: 1.5)
+            }
 
             ForEach(nearby, id: \.activity.id) { item in
                 Annotation(item.activity.mapTitle, coordinate: item.activity.coordinate) {
                     ActivityPin(icon: item.activity.mapIcon,
-                                isSelected: item.activity.id == selectedID)
+                                isSelected: item.activity.id == selectedID,
+                                isNearest: item.activity.id == nearest?.activity.id)
                         .onTapGesture {
                             withAnimation(.spring(duration: 0.25)) {
                                 selectedID = item.activity.id
@@ -162,8 +216,9 @@ struct ActivityMapView: View {
             }
         }
         .mapControls {
-            MapUserLocationButton()                        // re-centre
+            MapUserLocationButton()                        // re-centre on me
             MapCompass()
+            MapScaleView()
         }
     }
 
@@ -180,7 +235,17 @@ struct ActivityMapView: View {
                         .background(Color.hawayaTeal.opacity(0.10), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.activity.mapTitle).font(.headline)
+                        HStack(spacing: 6) {
+                            Text(item.activity.mapTitle).font(.headline)
+                            if item.activity.id == nearest?.activity.id {
+                                Text("Nearest")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.hawayaTeal.opacity(0.12), in: Capsule())
+                                    .foregroundStyle(Color.hawayaTeal)
+                            }
+                        }
                         Text("\(item.activity.mapArea) · \(LocationManager.format(item.distance))")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -199,11 +264,9 @@ struct ActivityMapView: View {
     private var overlays: some View {
         VStack(spacing: 10) {
             if !location.isAuthorized {
-                Text("Location is off, distances are measured from Manama.")
-                    .font(.caption)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.regularMaterial, in: Capsule())
+                note("Location is off, distances are measured from Manama.")
+            } else if location.userLocation == nil {
+                note("Finding your location…")
             }
 
             if nearby.isEmpty {
@@ -221,14 +284,50 @@ struct ActivityMapView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
             } else if mode == .map, let selected {
                 MapActivityCard(activity: selected.activity,
-                                distance: selected.distance) {
-                    withAnimation { selectedID = nil }
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                distance: selected.distance,
+                                onDetails: { detailActivity = selected.activity },
+                                onClose: { withAnimation { selectedID = nil } })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if mode == .map, let nearest {
+                nearestChip(nearest)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 80)       // keeps the card above the tab bar
+        .padding(.bottom, 80)       // keeps the cards above the tab bar
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: Capsule())
+    }
+
+    /// Shown when no pin is selected: the nearest activity to me.
+    private func nearestChip(_ item: (activity: Activity, distance: CLLocationDistance)) -> some View {
+        Button {
+            withAnimation(.spring(duration: 0.25)) { selectedID = item.activity.id }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "location.fill")
+                    .foregroundStyle(Color.hawayaTeal)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nearest to you: \(item.activity.mapTitle)")
+                        .font(.subheadline.weight(.semibold))
+                    Text("\(LocationManager.format(item.distance)) away · \(nearby.count) \(nearby.count == 1 ? "activity" : "activities") \(distanceOption == .all ? "in Bahrain" : distanceOption.label.lowercased())")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.up")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -237,6 +336,7 @@ struct ActivityMapView: View {
 private struct ActivityPin: View {
     let icon: String
     let isSelected: Bool
+    let isNearest: Bool
 
     var body: some View {
         Image(systemName: icon)
@@ -245,6 +345,16 @@ private struct ActivityPin: View {
             .frame(width: 40, height: 40)
             .background(isSelected ? Color.hawayaTeal : Color.white, in: Circle())
             .overlay(Circle().stroke(Color.hawayaTeal, lineWidth: 2))
+            .overlay(alignment: .topTrailing) {
+                if isNearest {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(4)
+                        .background(Color.orange, in: Circle())
+                        .offset(x: 6, y: -6)
+                }
+            }
             .shadow(radius: 2, y: 1)
             .scaleEffect(isSelected ? 1.2 : 1.0)
     }
