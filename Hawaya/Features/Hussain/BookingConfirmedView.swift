@@ -4,6 +4,7 @@
 //
 //  Sprint 2: the "You're booked!" sheet shown after a booking is saved,
 //  with what was booked, when, for how many people and the total.
+//  Sprint 3: also shows the card it was paid with and the payment reference.
 //
 
 import SwiftUI
@@ -38,11 +39,13 @@ struct BookingConfirmedView: View {
                 Divider()
                 detailRow("When", booking.start.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).hour().minute()))
                 detailRow("People", "\(booking.people)")
-                detailRow("Total", "BD " + booking.total.formatted(.number.precision(.fractionLength(0...2))))
+                detailRow("Total paid", "BD " + booking.total.formatted(.number.precision(.fractionLength(0...2))))
+                detailRow("Paid with", "\(booking.cardBrand) •••• \(booking.cardLast4)")
+                detailRow("Reference", booking.paymentReference)
             }
             .hawayaCard()
 
-            Text("Show this booking at the activity. You can find it in your bookings.")
+            Text("Show this booking at the activity. You can find it, and its receipt, in My bookings.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.hawayaMuted)
@@ -73,6 +76,7 @@ struct BookingConfirmedView: View {
 #Preview {
     BookingConfirmedView(booking: Booking(
         id: UUID(), activityTitle: "Intro to Pottery", symbol: "hands.sparkles.fill",
-        colorHex: "E8B89A", slotID: UUID(), start: .now, people: 2, total: 24, bookedAt: .now
+        colorHex: "E8B89A", slotID: UUID(), start: .now, people: 2, total: 24, bookedAt: .now,
+        cardBrand: "Visa", cardLast4: "4242", paymentReference: "HWY-7F3A9C"
     ))
 }

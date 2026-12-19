@@ -7,6 +7,9 @@
 //  Sprint 2: "Confirm booking" checks the slot again and saves the
 //  booking in BookingStore. If the slot was just taken it shows a
 //  "Slot taken" error; if it works it shows "You're booked!".
+//  Sprint 3: "Confirm booking" now opens a payment step (PaymentView).
+//  The places are checked before paying, and the booking is only saved
+//  once the (simulated) payment goes through.
 //
 
 import SwiftUI
@@ -25,6 +28,10 @@ struct BookingView: View {
     @State private var bookingError: BookingError?
     /// The booking just made. Setting it opens the "You're booked!" sheet.
     @State private var confirmedBooking: Booking?
+    /// The slot being paid for. Setting it opens the payment sheet.
+    @State private var slotToPay: TimeSlot?
+    /// The booking saved after paying, shown once the payment sheet closes.
+    @State private var paidBooking: Booking?
 
     // MARK: - Data worked out from the activity
 
@@ -75,6 +82,11 @@ struct BookingView: View {
         } message: {
             Text(errorMessage)
         }
+        .sheet(item: $slotToPay, onDismiss: showConfirmation) { slot in
+            PaymentView(activity: activity, slot: slot, people: people) { receipt in
+                finishBooking(slot: slot, receipt: receipt)
+            }
+        }
         .sheet(item: $confirmedBooking, onDismiss: { dismiss() }) { booking in
             BookingConfirmedView(booking: booking)
         }
@@ -82,19 +94,42 @@ struct BookingView: View {
 
     // MARK: - Confirming
 
-    /// Tries to book. The store checks the places again, because someone
-    /// else may have booked while this screen was open.
+    /// Step 1: check the places again (someone else may have booked while
+    /// this screen was open), then open the payment step.
     private func confirm() {
         guard let slot = selectedSlot else { return }
         do {
-            confirmedBooking = try store.book(activity, slot: slot, people: people)
-        } catch let error as BookingError {
-            bookingError = error
-            if error == .slotTaken { selectedSlot = nil }   // make the user pick again
-            people = max(1, min(people, maxPeople))
+            try store.checkAvailability(of: slot, people: people)
+            slotToPay = slot
         } catch {
-            bookingError = .slotTaken
+            show(error)
         }
+    }
+
+    /// Step 2: the payment went through, so save the booking and close
+    /// the payment sheet.
+    private func finishBooking(slot: TimeSlot, receipt: PaymentReceipt) {
+        do {
+            paidBooking = try store.book(activity, slot: slot, people: people, payment: receipt)
+        } catch {
+            show(error)
+        }
+        slotToPay = nil
+    }
+
+    /// Step 3: once the payment sheet has closed, show "You're booked!".
+    private func showConfirmation() {
+        if let paidBooking {
+            confirmedBooking = paidBooking
+            self.paidBooking = nil
+        }
+    }
+
+    private func show(_ error: Error) {
+        let bookingError = error as? BookingError ?? .slotTaken
+        self.bookingError = bookingError
+        if bookingError == .slotTaken { selectedSlot = nil }   // make the user pick again
+        people = max(1, min(people, maxPeople))
     }
 
     private var errorTitle: String {
@@ -196,7 +231,7 @@ struct BookingView: View {
                         .frame(minHeight: 56)
                         .foregroundStyle(isFull ? Color.hawayaMuted : (isOn ? Color.white : Color.hawayaInk))
                         .background(
-                            isFull ? Color(hex: "E6E2DB") : (isOn ? Color.hawayaTeal : Color.white),
+                            isFull ? Color.hawayaBorder : (isOn ? Color.hawayaTeal : Color.white),
                             in: RoundedRectangle(cornerRadius: 14)
                         )
                         .overlay(RoundedRectangle(cornerRadius: 14)

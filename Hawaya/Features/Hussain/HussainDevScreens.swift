@@ -1,23 +1,27 @@
 //
 //  HussainDevScreens.swift
-//  Hawaya · Owner: Hussain Abbass (202402527)
+//  Hawaya · Owner: Hussain Abbass (202402527) · Sprint 3 · F5 Booking
 //
 //  Hussain's buttons in the Developer menu. Only Hussain edits this file.
-//  One BookingStore is shared by every booking opened from here, so places
-//  booked once are taken the next time the screen opens.
+//  Sprint 3: uses the app's shared BookingStore (from RootTabView), so a
+//  booking made here also shows in the Bookings tab, and adds My bookings
+//  and Payment methods.
 //
 
 import SwiftUI
 
 struct HussainDevScreens: View {
-    @State private var bookingStore = BookingStore()
+    @Environment(BookingStore.self) private var bookingStore
 
     var body: some View {
         NavigationLink("F5 · Book an activity") {
             BookingView(activity: SampleData.activities[0])
-                .environment(bookingStore)
         }
-        Text("Bookings saved: \(bookingStore.bookings.count)")
-            .foregroundStyle(.secondary)
+        NavigationLink("F5 · My bookings (\(bookingStore.upcoming.count) upcoming, \(bookingStore.past.count) past)") {
+            MyBookingsView()
+        }
+        NavigationLink("F5 · Payment methods") {
+            PaymentMethodsView()
+        }
     }
 }
