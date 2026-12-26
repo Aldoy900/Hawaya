@@ -1,6 +1,6 @@
 //
 //  VendorDetailsView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3 · Feature F1 (vendor verification)
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3, updated Sprint 4 · Feature F1 (vendor verification)
 //
 //  After a Provider signs up, they enter their business details. These are saved
 //  in Firestore ("vendors/{uid}", status "pending"), Firebase emails them a link
@@ -126,9 +126,6 @@ struct VendorDetailsView: View {
             ToolbarItem(placement: .topBarLeading) {
                 if isResubmitting {
                     Button("Cancel") { session.isEditingVendor = false }
-                } else if session.hasFinishedOnboarding {
-                    // Came here by switching role in Profile: go back to the Explorer side.
-                    Button("Back") { session.changeRole(to: .explorer) }
                 } else {
                     Button("Sign out") { session.signOut() }
                 }
