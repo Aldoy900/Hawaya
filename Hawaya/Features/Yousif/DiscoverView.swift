@@ -1,13 +1,15 @@
 //
 //  DiscoverView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3 · Feature F2
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3, linked Sprint 4 · Feature F2
 //
 //  The Discover tab: search, filter chips, activities picked from the user's
-//  interests, and everything else below. Tapping a card opens Hussain's
-//  booking screen (Ali's details screen replaces it in Sprint 4).
+//  interests, and everything else below.
+//  Sprint 4: tapping a card opens Ali's Activity details (F4), and its
+//  "Book now" button opens Hussain's booking screen (F5).
 //
 
 import SwiftUI
+import CoreLocation
 
 /// The filter chips under the search bar.
 enum DiscoverFilter: String, CaseIterable, Identifiable {
@@ -80,7 +82,18 @@ struct DiscoverView: View {
         .navigationTitle("Discover")
         .searchable(text: $searchText, prompt: "Search activities, places, hosts")
         .navigationDestination(item: $selected) { activity in
-            BookingView(activity: activity)
+            ActivityDetailsView(activity: activity, distance: distanceFromManama(activity))
+                .safeAreaInset(edge: .bottom) {
+                    NavigationLink {
+                        BookingView(activity: activity)
+                    } label: {
+                        Text("Book now · \(activity.priceText)")
+                    }
+                    .buttonStyle(.hawayaPrimary)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .background(.bar)
+                }
         }
     }
 
@@ -115,6 +128,13 @@ struct DiscoverView: View {
                 .accessibilityAction { selected = activity }
             }
         }
+    }
+
+    /// Distance shown on the details screen, measured from central Manama
+    /// (the same fallback point Ali's map uses), so Discover needs no location permission.
+    private func distanceFromManama(_ activity: Activity) -> CLLocationDistance {
+        let place = CLLocation(latitude: activity.coordinate.latitude, longitude: activity.coordinate.longitude)
+        return place.distance(from: LocationManager.manama)
     }
 
     private func toggleSave(_ activity: Activity) {
