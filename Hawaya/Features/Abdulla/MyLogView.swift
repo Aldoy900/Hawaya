@@ -12,18 +12,22 @@
 //  6. Completed activities
 //  The share button makes a progress image that can go to any app
 //  (Instagram, WhatsApp, Snapchat, X, Messages…).
+//  Sprint 4: checked-in bookings are added by themselves and marked Verified,
+//  Next up leads to booking, and + adds a past activity by hand.
 //
 
 import SwiftUI
 
 struct MyLogView: View {
     @Environment(HobbyLog.self) private var log
+    @Environment(BookingStore.self) private var bookingStore
 
     /// The badge whose details sheet is open.
     @State private var selectedBadge: Badge?
     /// What the last logged activity unlocked, shown in an alert.
     @State private var milestones: [LogMilestone] = []
     @State private var showShare = false
+    @State private var showAddPast = false
 
     private let badgeColumns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
@@ -33,9 +37,7 @@ struct MyLogView: View {
                 LevelCard()
                 ChallengeCard()
                 if let suggestion = log.nextSuggestion {
-                    NextUpCard(activity: suggestion.activity, reason: suggestion.reason) {
-                        milestones = log.logActivity(suggestion.activity)
-                    }
+                    NextUpCard(activity: suggestion.activity, reason: suggestion.reason)
                 }
                 statsSection
                 badgeSection
@@ -55,18 +57,17 @@ struct MyLogView: View {
                 .accessibilityLabel("Share progress")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                // Demo only: in the full app, finishing a booking adds the activity here.
-                Menu {
-                    ForEach(SampleData.activities) { activity in
-                        Button(activity.title) {
-                            milestones = log.logActivity(activity)
-                        }
-                    }
-                } label: {
-                    Label("Log activity", systemImage: "plus")
+                Button { showAddPast = true } label: {
+                    Label("Add a past activity", systemImage: "plus")
                 }
             }
         }
+        .sheet(isPresented: $showAddPast) {
+            AddPastActivityView()
+                .environment(log)
+        }
+        // Bookings the user checked in to join the log by themselves.
+        .onAppear { milestones = log.addCompleted(bookingStore.completed) }
         .sheet(item: $selectedBadge) { badge in
             BadgeDetailView(badge: badge)
                 .environment(log)
@@ -157,6 +158,15 @@ struct MyLogView: View {
                         Text("\(entry.hobby) · \(entry.area)")
                             .font(.subheadline)
                             .foregroundStyle(Color.hawayaMuted)
+                        if entry.isManual == true {
+                            Label("Added by you · no XP", systemImage: "pencil")
+                                .font(.caption)
+                                .foregroundStyle(Color.hawayaMuted)
+                        } else if entry.bookingReference != nil {
+                            Label("Verified by check-in", systemImage: "checkmark.seal.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.hawayaSuccess)
+                        }
                     }
                     Spacer()
                     Text(entry.date, format: .dateTime.day().month(.abbreviated))
@@ -260,11 +270,10 @@ struct ChallengeCard: View {
 
 // MARK: - Next up card
 
-/// One activity to do next, why it helps, and a button to log it.
+/// One activity to do next, why it helps, and a button to book it.
 struct NextUpCard: View {
     let activity: Activity
     let reason: String
-    let onLog: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -288,9 +297,10 @@ struct NextUpCard: View {
             Text(reason)
                 .font(.subheadline)
                 .foregroundStyle(Color.hawayaInk)
-            // Demo only: stands in for finishing a booking of this activity.
-            Button("I did this", action: onLog)
-                .buttonStyle(.hawayaSecondary)
+            NavigationLink("See and book") {
+                ActivityDetailsWithBooking(activity: activity)
+            }
+            .buttonStyle(.hawayaSecondary)
         }
         .hawayaCard()
     }
@@ -375,4 +385,5 @@ struct BadgeTile: View {
         MyLogView()
     }
     .environment(HobbyLog())
+    .environment(BookingStore())
 }

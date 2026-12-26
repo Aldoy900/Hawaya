@@ -15,6 +15,10 @@
 //  - "Next up": an activity suggestion that moves the user forward.
 //  - The log is saved on the phone, so progress is kept between visits.
 //
+//  Sprint 4: activities come from bookings the user checked in to (Hussain's
+//  F5), so they are verified. A past activity can still be added by hand, but
+//  it is only a memory: it gives no XP and doesn't count for badges.
+//
 
 import Foundation
 import Observation
@@ -33,16 +37,26 @@ struct LogEntry: Identifiable, Hashable, Codable {
     let hours: Double
     let symbol: String
     let colorHex: String
+    /// The booking that proves the user was there. Empty for older entries.
+    var bookingReference: String?
+    /// True if the user typed it in, so it can't be verified.
+    var isManual: Bool?
 
-    /// Makes a log entry from one of the shared sample activities.
+    /// Makes a sample entry from a number of days ago.
     init(activity: Activity, daysAgo: Int) {
+        self.init(activity: activity, date: Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!)
+    }
+
+    init(activity: Activity, date: Date, bookingReference: String? = nil, isManual: Bool = false) {
         id = UUID()
+        self.date = date
+        self.bookingReference = bookingReference
+        self.isManual = isManual
         activityTitle = activity.title
         hobby = activity.hobby
         area = activity.area
         governorate = activity.governorate
         isIndoor = activity.isIndoor
-        date = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
         hours = activity.durationHours
         symbol = activity.symbol
         colorHex = activity.colorHex
@@ -177,12 +191,16 @@ final class HobbyLog {
         }
     }
 
+    /// The entries that count for stats, XP and badges: everything except
+    /// what the user typed in by hand.
+    private var counted: [LogEntry] { entries.filter { $0.isManual != true } }
+
     // MARK: Stats
 
-    var activityCount: Int { entries.count }
-    var totalHours: Double { entries.reduce(0) { $0 + $1.hours } }
-    var hobbyCount: Int { Set(entries.map(\.hobby)).count }
-    var areaCount: Int { Set(entries.map(\.area)).count }
+    var activityCount: Int { counted.count }
+    var totalHours: Double { counted.reduce(0) { $0 + $1.hours } }
+    var hobbyCount: Int { Set(counted.map(\.hobby)).count }
+    var areaCount: Int { Set(counted.map(\.area)).count }
 
     // MARK: Weeks and streak
 
@@ -197,7 +215,7 @@ final class HobbyLog {
     /// has had a chance to do something this week).
     var weekStreak: Int {
         let calendar = Calendar.current
-        let activeWeeks = Set(entries.map { weekStart(of: $0.date) })
+        let activeWeeks = Set(counted.map { weekStart(of: $0.date) })
         var week = weekStart(of: .now)
         if !activeWeeks.contains(week) {
             week = calendar.date(byAdding: .weekOfYear, value: -1, to: week)!
@@ -237,14 +255,14 @@ final class HobbyLog {
     /// How far the user is with a week's challenge, e.g. 1 of 2.
     func challengeProgress(forWeekStarting week: Date) -> (done: Int, target: Int) {
         let challenge = WeeklyChallenge.forWeek(of: week)
-        let thisWeek = entries.filter { weekStart(of: $0.date) == week }
+        let thisWeek = counted.filter { weekStart(of: $0.date) == week }
         var done = 0
         switch challenge.kind {
         case .activities:
             done = thisWeek.count
         case .newHobby:
             // A hobby counts as new if no activity before this week used it.
-            let earlierHobbies = Set(entries.filter { $0.date < week }.map(\.hobby))
+            let earlierHobbies = Set(counted.filter { $0.date < week }.map(\.hobby))
             done = thisWeek.contains { !earlierHobbies.contains($0.hobby) } ? 1 : 0
         case .outdoor:
             done = thisWeek.contains { !$0.isIndoor } ? 1 : 0
@@ -267,7 +285,7 @@ final class HobbyLog {
 
     /// How many weeks' challenges the user has finished.
     var challengesCompleted: Int {
-        Set(entries.map { weekStart(of: $0.date) })
+        Set(counted.map { weekStart(of: $0.date) })
             .filter { week in
                 let progress = challengeProgress(forWeekStarting: week)
                 return progress.done >= progress.target
@@ -283,7 +301,7 @@ final class HobbyLog {
         var xp = 0
         var hobbiesSeen: Set<String> = []
         var areasSeen: Set<String> = []
-        for entry in entries.sorted(by: { $0.date < $1.date }) {
+        for entry in counted.sorted(by: { $0.date < $1.date }) {
             xp += 10
             if hobbiesSeen.insert(entry.hobby).inserted { xp += 20 }
             if areasSeen.insert(entry.area).inserted { xp += 15 }
@@ -340,8 +358,8 @@ final class HobbyLog {
     /// An activity that moves the user forward, and why. The weekly
     /// challenge comes first, then a new hobby, then a new area.
     var nextSuggestion: (activity: Activity, reason: String)? {
-        let tried = Set(entries.map(\.hobby))
-        let visited = Set(entries.map(\.area))
+        let tried = Set(counted.map(\.hobby))
+        let visited = Set(counted.map(\.area))
         let challenge = currentChallenge
 
         if !isCurrentChallengeDone,
@@ -362,15 +380,35 @@ final class HobbyLog {
 
     // MARK: Changing the log
 
-    /// Adds a completed activity, saves the log and returns what it unlocked.
-    @discardableResult
-    func logActivity(_ activity: Activity) -> [LogMilestone] {
+    /// Adds a past activity the user typed in. It is kept as a memory only.
+    func addPastActivity(_ activity: Activity, date: Date) {
+        entries.append(LogEntry(activity: activity, date: date, isManual: true))
+        sortAndSave()
+    }
+
+    /// Adds every checked-in booking that isn't in the log yet, and returns
+    /// what that unlocked. Called when My Log opens.
+    func addCompleted(_ bookings: [Booking]) -> [LogMilestone] {
         let levelBefore = level
         let badgeLevelsBefore = Badge.all.map { level(of: $0) }
         let challengeWasDone = isCurrentChallengeDone
 
-        entries.insert(LogEntry(activity: activity, daysAgo: 0), at: 0)
-        save()
+        for booking in bookings {
+            guard let activity = booking.activity,
+                  !entries.contains(where: { $0.bookingReference == booking.paymentReference }) else { continue }
+            let date = min(booking.start, booking.checkedInAt ?? booking.start)
+            // The same activity on the same day is already there: just mark it verified.
+            if let index = entries.firstIndex(where: {
+                $0.activityTitle == activity.title && $0.bookingReference == nil
+                    && Calendar.current.isDate($0.date, inSameDayAs: date)
+            }) {
+                entries[index].bookingReference = booking.paymentReference
+                entries[index].isManual = false
+            } else {
+                entries.append(LogEntry(activity: activity, date: date, bookingReference: booking.paymentReference))
+            }
+        }
+        sortAndSave()
 
         var milestones: [LogMilestone] = []
         if !challengeWasDone && isCurrentChallengeDone {
@@ -383,6 +421,11 @@ final class HobbyLog {
             milestones.append(.levelUp(level))
         }
         return milestones
+    }
+
+    private func sortAndSave() {
+        entries.sort { $0.date > $1.date }     // newest first
+        save()
     }
 
     private func save() {

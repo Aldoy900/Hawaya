@@ -1,0 +1,113 @@
+//
+//  CommunityReviewsView.swift
+//  Hawaya · Owner: Abdulla Albuti (202401334) · Sprint 4 · F8 Reviews
+//
+//  Reviews written by other explorers (sample data). Any of them can be
+//  reported with a reason, which sends it to the admin's Reports queue (F10).
+//
+
+import SwiftUI
+
+/// A sample review by another explorer.
+struct CommunityReview: Identifiable {
+    let id: String
+    let author: String
+    let activityTitle: String
+    let stars: Int
+    let text: String
+
+    static let samples = [
+        CommunityReview(id: "sara", author: "Sara H.", activityTitle: "Intro to Pottery", stars: 5,
+                        text: "Patient teacher and a lovely studio. I'm going back for level 2."),
+        CommunityReview(id: "promo", author: "Best Deals", activityTitle: "Sunset Kayaking", stars: 1,
+                        text: "Message me for cheaper trips and discount codes!"),
+        CommunityReview(id: "omar", author: "Omar K.", activityTitle: "Indoor Bouldering", stars: 4,
+                        text: "Great coach for beginners. It gets busy after 6 PM.")
+    ]
+}
+
+struct CommunityReviewsView: View {
+    static let reasons = ["Spam or advertising", "Offensive language", "Not about this activity"]
+
+    /// The review being reported, while asking for a reason.
+    @State private var reviewToReport: CommunityReview?
+    /// Ids of the reviews reported since the app opened.
+    @State private var reported: Set<String> = []
+    @State private var showThanks = false
+
+    var body: some View {
+        List(CommunityReview.samples) { review in
+            VStack(alignment: .leading, spacing: 8) {
+                Text(review.activityTitle)
+                    .font(.headline)
+                    .foregroundStyle(Color.hawayaInk)
+                HStack(spacing: 2) {
+                    ForEach(1...5, id: \.self) { number in
+                        Image(systemName: number <= review.stars ? "star.fill" : "star")
+                            .foregroundStyle(number <= review.stars ? Color.hawayaCoral : Color.hawayaBorder)
+                    }
+                }
+                .font(.subheadline)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(review.stars) out of 5 stars")
+                Text(review.text)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.hawayaInk)
+                HStack {
+                    Text("by \(review.author)")
+                        .font(.caption)
+                        .foregroundStyle(Color.hawayaMuted)
+                    Spacer()
+                    if reported.contains(review.id) {
+                        Label("Reported", systemImage: "flag.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.hawayaMuted)
+                    } else {
+                        Button("Report", systemImage: "flag") { reviewToReport = review }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(Color.hawayaError)
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Color.hawayaSurface)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.hawayaBackground)
+        .navigationTitle("Explorer reviews")
+        .confirmationDialog("Why are you reporting this review?", isPresented: Binding(
+            get: { reviewToReport != nil },
+            set: { if !$0 { reviewToReport = nil } }
+        ), titleVisibility: .visible, presenting: reviewToReport) { review in
+            ForEach(Self.reasons, id: \.self) { reason in
+                Button(reason) { report(review, reason: reason) }
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+        .alert("Thanks for telling us", isPresented: $showThanks) {
+            Button("OK") { }
+        } message: {
+            Text("An admin will check this review.")
+        }
+    }
+
+    /// Adds the review to the admin's Reports queue.
+    private func report(_ review: CommunityReview, reason: String) {
+        let name = UserSession.shared.name
+        AdminQueueStore.shared.items.append(QueueItem(
+            kind: .reports,
+            title: review.activityTitle,
+            submittedBy: "Reported by \(name.isEmpty ? "an explorer" : name)",
+            summary: "Reason given: \(reason)",
+            details: "“\(review.text)” – \(review.author)",
+            submittedAt: .now
+        ))
+        reported.insert(review.id)
+        showThanks = true
+    }
+}
+
+#Preview {
+    NavigationStack { CommunityReviewsView() }
+}
