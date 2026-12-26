@@ -1,6 +1,6 @@
 //
 //  UserSession.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3 · Feature F1
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprints 3 and 4 · Features F1, F2
 //
 //  Remembers who is signed in, their role, their interests and (for providers)
 //  their business details and approval status. Sprint 3: accounts go through
@@ -51,8 +51,10 @@ final class UserSession {
     var isEmailVerified: Bool
     /// True while a rejected provider is fixing their details.
     var isEditingVendor = false
-    /// Activities the user tapped the heart on (kept only while the app runs).
-    var savedActivityIDs: Set<UUID> = []
+    /// Titles of the activities the user tapped the heart on (Sprint 4: saved
+    /// on the phone and in Firestore). Titles are used, not ids, because the
+    /// sample activities get new ids every time the app starts.
+    var savedTitles: [String]
 
     private init() {
         uid = defaults.string(forKey: "uid") ?? ""
@@ -64,6 +66,7 @@ final class UserSession {
         isSignedIn = defaults.bool(forKey: "isSignedIn")
         hasFinishedOnboarding = defaults.bool(forKey: "hasFinishedOnboarding")
         isEmailVerified = defaults.bool(forKey: "isEmailVerified")
+        savedTitles = defaults.stringArray(forKey: "savedTitles") ?? []
         if let data = defaults.data(forKey: "vendor") {
             vendor = try? JSONDecoder().decode(VendorDetails.self, from: data)
         }
@@ -97,6 +100,7 @@ final class UserSession {
         self.role = role
         interests = []
         governorate = "Capital"
+        savedTitles = []
         vendor = nil
         isEditingVendor = false
         isEmailVerified = account.isEmailVerified
@@ -119,10 +123,12 @@ final class UserSession {
             role = profile.role
             interests = profile.interests
             governorate = profile.governorate
+            savedTitles = profile.saved
         } else {
             name = email.components(separatedBy: "@").first?.capitalized ?? "Explorer"
             role = .explorer
             interests = []
+            savedTitles = []
         }
 
         // Local mode: providers and the supervisor are found from the data on this phone.
@@ -154,6 +160,35 @@ final class UserSession {
         hasFinishedOnboarding = true
         save()
         Task { try? await AuthService.saveProfile(uid: uid, email: email, profile: storedProfile) }
+    }
+
+    // MARK: Saved activities (F2, Sprint 4)
+
+    func isSaved(_ activity: Activity) -> Bool {
+        savedTitles.contains(activity.title)
+    }
+
+    /// Adds or removes the heart, then saves the list on the phone and in Firestore.
+    func toggleSaved(_ activity: Activity) {
+        if let index = savedTitles.firstIndex(of: activity.title) {
+            savedTitles.remove(at: index)
+        } else {
+            savedTitles.append(activity.title)
+        }
+        save()
+        Task { try? await AuthService.saveProfile(uid: uid, email: email, profile: storedProfile) }
+    }
+
+    // MARK: Account settings (F1, Sprint 4)
+
+    func changePassword(current: String, new: String) async throws {
+        try await AuthService.changePassword(email: email, current: current, new: new)
+    }
+
+    /// Deletes the account in Firebase, then clears this phone like signing out.
+    func deleteAccount(password: String) async throws {
+        try await AuthService.deleteAccount(uid: uid, email: email, password: password)
+        signOut()
     }
 
     // MARK: Providers
@@ -216,14 +251,14 @@ final class UserSession {
         isEmailVerified = false
         hasFinishedOnboarding = false
         isSignedIn = false
-        savedActivityIDs = []
+        savedTitles = []
         save()
     }
 
     // MARK: Saving
 
     private var storedProfile: StoredProfile {
-        StoredProfile(name: name, role: role, interests: interests, governorate: governorate)
+        StoredProfile(name: name, role: role, interests: interests, governorate: governorate, saved: savedTitles)
     }
 
     func save() {
@@ -236,6 +271,7 @@ final class UserSession {
         defaults.set(isSignedIn, forKey: "isSignedIn")
         defaults.set(hasFinishedOnboarding, forKey: "hasFinishedOnboarding")
         defaults.set(isEmailVerified, forKey: "isEmailVerified")
+        defaults.set(savedTitles, forKey: "savedTitles")
         defaults.set(try? JSONEncoder().encode(vendor), forKey: "vendor")
     }
 }

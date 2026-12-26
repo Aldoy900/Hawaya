@@ -1,15 +1,17 @@
 //
 //  DiscoverView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3, linked Sprint 4 · Feature F2
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3, updated Sprint 4 · Feature F2
 //
 //  The Discover tab: search, filter chips, activities picked from the user's
 //  interests, and everything else below.
-//  Sprint 4: tapping a card opens Ali's Activity details (F4), and its
-//  "Book now" button opens Hussain's booking screen (F5).
+//  Sprint 4:
+//  - tapping a card opens Ali's Activity details (F4) with "Book now" (F5)
+//  - the heart button at the top opens the Saved list
+//  - climate-aware order: in Bahrain's hot months indoor activities come
+//    first, in the cooler months outdoor ones do, and a banner says why
 //
 
 import SwiftUI
-import CoreLocation
 
 /// The filter chips under the search bar.
 enum DiscoverFilter: String, CaseIterable, Identifiable {
@@ -32,23 +34,61 @@ enum DiscoverFilter: String, CaseIterable, Identifiable {
     }
 }
 
+/// Bahrain's two seasons for activities: hot from May to September,
+/// pleasant from October to April.
+enum BahrainSeason {
+    case hot, pleasant
+
+    static var now: BahrainSeason {
+        let month = Calendar.current.component(.month, from: .now)
+        return (5...9).contains(month) ? .hot : .pleasant
+    }
+
+    var message: String {
+        switch self {
+        case .hot: "It's hot outside, so indoor activities are shown first."
+        case .pleasant: "The weather is great right now, so outdoor activities are shown first."
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .hot: "sun.max.fill"
+        case .pleasant: "leaf.fill"
+        }
+    }
+
+    /// Points for an activity that suits the season.
+    func points(for activity: Activity) -> Int {
+        switch self {
+        case .hot: activity.isIndoor ? 2 : 0
+        case .pleasant: activity.isIndoor ? 0 : 2
+        }
+    }
+}
+
 struct DiscoverView: View {
     @State private var session = UserSession.shared
     @State private var searchText = ""
     @State private var activeFilters: Set<DiscoverFilter> = []
     @State private var selected: Activity?
 
-    /// Activities that pass the search text and every active filter.
+    private let season = BahrainSeason.now
+
+    /// Activities that pass the search text and every active filter,
+    /// best match first.
     private var results: [Activity] {
-        SampleData.activities.filter { activity in
-            let text = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-            let matchesSearch = text.isEmpty
-                || activity.title.lowercased().contains(text)
-                || activity.hobby.lowercased().contains(text)
-                || activity.area.lowercased().contains(text)
-                || activity.provider.lowercased().contains(text)
-            return matchesSearch && activeFilters.allSatisfy { $0.matches(activity) }
-        }
+        let text = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        return SampleData.activities
+            .filter { activity in
+                let matchesSearch = text.isEmpty
+                    || activity.title.lowercased().contains(text)
+                    || activity.hobby.lowercased().contains(text)
+                    || activity.area.lowercased().contains(text)
+                    || activity.provider.lowercased().contains(text)
+                return matchesSearch && activeFilters.allSatisfy { $0.matches(activity) }
+            }
+            .sorted(by: isBetter)
     }
 
     /// Results that match the interests picked during onboarding.
@@ -69,6 +109,7 @@ struct DiscoverView: View {
                     ContentUnavailableView.search(text: searchText)
                         .padding(.top, 40)
                 } else {
+                    seasonBanner
                     if !pickedForYou.isEmpty {
                         section("Picked for you", activities: pickedForYou)
                     }
@@ -81,21 +122,23 @@ struct DiscoverView: View {
         .background(Color.hawayaBackground)
         .navigationTitle("Discover")
         .searchable(text: $searchText, prompt: "Search activities, places, hosts")
-        .navigationDestination(item: $selected) { activity in
-            ActivityDetailsView(activity: activity, distance: distanceFromManama(activity))
-                .safeAreaInset(edge: .bottom) {
-                    NavigationLink {
-                        BookingView(activity: activity)
-                    } label: {
-                        Text("Book now · \(activity.priceText)")
-                    }
-                    .buttonStyle(.hawayaPrimary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .background(.bar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    SavedActivitiesView()
+                } label: {
+                    Image(systemName: session.savedTitles.isEmpty ? "heart" : "heart.fill")
+                        .foregroundStyle(Color.hawayaCoral)
                 }
+                .accessibilityLabel("Saved activities, \(session.savedTitles.count)")
+            }
+        }
+        .navigationDestination(item: $selected) { activity in
+            ActivityDetailsWithBooking(activity: activity)
         }
     }
+
+    // MARK: Pieces
 
     private var filterRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -113,6 +156,15 @@ struct DiscoverView: View {
         }
     }
 
+    private var seasonBanner: some View {
+        Label(season.message, systemImage: season.icon)
+            .font(.subheadline)
+            .foregroundStyle(Color.hawayaTeal)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.hawayaTealLight, in: RoundedRectangle(cornerRadius: 14))
+    }
+
     @ViewBuilder
     private func section(_ title: String, activities: [Activity]) -> some View {
         if !activities.isEmpty {
@@ -120,8 +172,8 @@ struct DiscoverView: View {
             ForEach(activities) { activity in
                 ActivityCard(
                     activity: activity,
-                    isSaved: session.savedActivityIDs.contains(activity.id),
-                    onToggleSave: { toggleSave(activity) }
+                    isSaved: session.isSaved(activity),
+                    onToggleSave: { session.toggleSaved(activity) }
                 )
                 .onTapGesture { selected = activity }
                 .accessibilityAddTraits(.isButton)
@@ -130,19 +182,21 @@ struct DiscoverView: View {
         }
     }
 
-    /// Distance shown on the details screen, measured from central Manama
-    /// (the same fallback point Ali's map uses), so Discover needs no location permission.
-    private func distanceFromManama(_ activity: Activity) -> CLLocationDistance {
-        let place = CLLocation(latitude: activity.coordinate.latitude, longitude: activity.coordinate.longitude)
-        return place.distance(from: LocationManager.manama)
+    // MARK: Ranking
+
+    /// Points for how well an activity suits this user right now:
+    /// suits the season +2, beginner-friendly +1.
+    /// (Matching an interest already puts it in "Picked for you".)
+    private func score(_ activity: Activity) -> Int {
+        season.points(for: activity) + (activity.isBeginnerFriendly ? 1 : 0)
     }
 
-    private func toggleSave(_ activity: Activity) {
-        if session.savedActivityIDs.contains(activity.id) {
-            session.savedActivityIDs.remove(activity.id)
-        } else {
-            session.savedActivityIDs.insert(activity.id)
-        }
+    /// Higher score first; if equal, the one with the sooner free slot.
+    private func isBetter(_ a: Activity, _ b: Activity) -> Bool {
+        if score(a) != score(b) { return score(a) > score(b) }
+        let aStart = a.nextOpenSlot?.start ?? .distantFuture
+        let bStart = b.nextOpenSlot?.start ?? .distantFuture
+        return aStart < bStart
     }
 }
 

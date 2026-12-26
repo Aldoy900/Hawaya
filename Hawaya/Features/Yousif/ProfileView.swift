@@ -3,9 +3,12 @@
 //  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprints 3 and 4
 //
 //  The Profile tab: the user's details, their interests (editable), their
-//  reviews (Abdulla's screen), switching role for the demo, and sign out.
+//  reviews (Abdulla's screen), account settings and sign out.
 //  The Developer menu is still here for testing.
 //  Sprint 3: Providers see their business details and approval status.
+//  Sprint 4: Saved activities, and an Account section with change password
+//  and delete account. The demo-only "Switch role" picker is removed: a
+//  user's role now only comes from sign-up (or an admin setting it in Firestore).
 //
 
 import SwiftUI
@@ -63,24 +66,20 @@ struct ProfileView: View {
                 }
 
                 Section("Activity") {
+                    NavigationLink {
+                        SavedActivitiesView()
+                    } label: {
+                        LabeledContent("Saved activities", value: "\(session.savedTitles.count)")
+                    }
                     NavigationLink("My reviews") { MyReviewsView() }
                     NavigationLink("Payment methods") { PaymentMethodsView() }   // Hussain's saved cards (Sprint 4)
                 }
             }
 
-            if session.role != .admin {
-                Section {
-                    Picker("View the app as", selection: Binding(
-                        get: { session.role },
-                        set: { session.changeRole(to: $0) }
-                    )) {
-                        ForEach([UserRole.explorer, .provider]) { Text($0.title).tag($0) }
-                    }
-                } header: {
-                    Text("Switch role")
-                } footer: {
-                    Text("For the demo: see the Explorer and Provider sides of Hawaya.")
-                }
+            Section("Account") {
+                NavigationLink("Change password") { ChangePasswordView() }
+                NavigationLink("Delete account") { DeleteAccountView() }
+                    .foregroundStyle(Color.hawayaError)
             }
 
             Section {
