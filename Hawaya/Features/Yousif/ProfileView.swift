@@ -1,6 +1,6 @@
 //
 //  ProfileView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprints 3 and 4
 //
 //  The Profile tab: the user's details, their interests (editable), their
 //  reviews (Abdulla's screen), switching role for the demo, and sign out.
@@ -64,6 +64,7 @@ struct ProfileView: View {
 
                 Section("Activity") {
                     NavigationLink("My reviews") { MyReviewsView() }
+                    NavigationLink("Payment methods") { PaymentMethodsView() }   // Hussain's saved cards (Sprint 4)
                 }
             }
 

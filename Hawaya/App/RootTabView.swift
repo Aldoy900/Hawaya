@@ -1,11 +1,12 @@
 //
 //  RootTabView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, linked Sprint 4
 //
 //  The app's tabs, now showing everyone's real screens instead of placeholders:
 //  - Explorers: Discover (Sprint 3), Map (Ali), Bookings (Hussain), My Log (Abdulla), Profile.
 //  - Providers: their Listings (Isa) and Profile, once a supervisor approves them.
-//  - Supervisor (Admin): Vendor requests and Profile (Sprint 3).
+//  - Supervisor (Admin): Vendor requests (Sprint 3), Isa's review queue (F10) and Profile.
+//  Sprint 4: Bookings shows Hussain's My bookings, and Admin gets Isa's queue.
 //  The shared stores are created once here, so a booking or review made in
 //  one tab is still there in the others.
 //
@@ -47,7 +48,7 @@ struct RootTabView: View {
                 }
             }
             Tab("Bookings", systemImage: "calendar") {
-                NavigationStack { BookingsTabView() }
+                NavigationStack { MyBookingsView() }
             }
             Tab("My Log", systemImage: "medal") {
                 NavigationStack { MyLogView() }
@@ -63,6 +64,9 @@ struct RootTabView: View {
         TabView {
             Tab("Vendors", systemImage: "person.badge.shield.checkmark") {
                 NavigationStack { VendorApprovalsView() }
+            }
+            Tab("Review", systemImage: "checklist") {
+                NavigationStack { AdminQueueView() }
             }
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack { ProfileView() }
