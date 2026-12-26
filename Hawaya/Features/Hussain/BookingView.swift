@@ -74,13 +74,13 @@ struct BookingView: View {
         .onAppear {
             if selectedDay == nil { selectedDay = days.first }
         }
-        .alert(errorTitle, isPresented: Binding(
+        .alert(bookingError?.title ?? "", isPresented: Binding(
             get: { bookingError != nil },
             set: { if !$0 { bookingError = nil } }
         )) {
             Button("OK") { bookingError = nil }
         } message: {
-            Text(errorMessage)
+            Text(bookingError?.message ?? "")
         }
         .sheet(item: $slotToPay, onDismiss: showConfirmation) { slot in
             PaymentView(activity: activity, slot: slot, people: people) { receipt in
@@ -130,22 +130,6 @@ struct BookingView: View {
         self.bookingError = bookingError
         if bookingError == .slotTaken { selectedSlot = nil }   // make the user pick again
         people = max(1, min(people, maxPeople))
-    }
-
-    private var errorTitle: String {
-        switch bookingError {
-        case .notEnoughPlaces?: "Not enough places"
-        default: "Slot taken"
-        }
-    }
-
-    private var errorMessage: String {
-        switch bookingError {
-        case .notEnoughPlaces(let left)?:
-            "Only \(left) place\(left == 1 ? " is" : "s are") left at this time. Lower the number of people or pick another time."
-        default:
-            "Sorry, someone just booked the last place at this time. Please pick another time."
-        }
     }
 
     // MARK: - Sections

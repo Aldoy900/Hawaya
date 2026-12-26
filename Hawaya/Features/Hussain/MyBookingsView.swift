@@ -1,10 +1,12 @@
 //
 //  MyBookingsView.swift
-//  Hawaya · Owner: Hussain Abbass (202402527) · Sprint 3 · F5 Booking
+//  Hawaya · Owner: Hussain Abbass (202402527) · Sprints 3 and 4 · F5 Booking
 //
 //  My bookings: the user's saved booking records, split into Upcoming and
 //  Past. Tapping one opens its receipt. Records are kept on the phone by
 //  BookingStore, so they are still here after closing the app.
+//  Sprint 4: past bookings show if they were completed, missed or cancelled,
+//  and the Meetups button opens F6. The receipt moved to its own file.
 //
 
 import SwiftUI
@@ -18,6 +20,9 @@ struct MyBookingsView: View {
     }
 
     @State private var section: Filter = .upcoming
+    /// The booking tapped in the list. Setting it opens the booking, which
+    /// stays open even if cancelling moves it to the other list.
+    @State private var openedID: UUID?
 
     private var shown: [Booking] { section == .upcoming ? store.upcoming : store.past }
 
@@ -42,11 +47,10 @@ struct MyBookingsView: View {
             } else {
                 List {
                     ForEach(shown) { booking in
-                        NavigationLink {
-                            BookingReceiptView(booking: booking)
-                        } label: {
+                        Button { openedID = booking.id } label: {
                             BookingRow(booking: booking)
                         }
+                        .buttonStyle(.plain)
                         .listRowBackground(Color.hawayaSurface)
                     }
                     if section == .past {
@@ -61,6 +65,14 @@ struct MyBookingsView: View {
         }
         .background(Color.hawayaBackground)
         .navigationTitle("My bookings")
+        .navigationDestination(item: $openedID) { id in BookingReceiptView(bookingID: id) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { MeetupsView() } label: {
+                    Label("Meetups", systemImage: "person.3")
+                }
+            }
+        }
     }
 
     private func count(of section: Filter) -> Int {
@@ -86,75 +98,52 @@ struct BookingRow: View {
                 Text(booking.start, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
                     .font(.subheadline)
                     .foregroundStyle(Color.hawayaMuted)
-                Text("\(booking.people) \(booking.people == 1 ? "person" : "people") · \(booking.cardBrand) •••• \(booking.cardLast4)")
+                Text("\(booking.people) \(booking.people == 1 ? "person" : "people") · \(booking.cardText)")
                     .font(.caption)
                     .foregroundStyle(Color.hawayaMuted)
             }
             Spacer()
-            Text("BD " + booking.total.formatted(.number.precision(.fractionLength(0...2))))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.hawayaInk)
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(booking.totalText)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.hawayaInk)
+                if booking.status != .upcoming { BookingStatusPill(status: booking.status) }
+            }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())   // the whole row can be tapped
     }
 }
 
-/// The receipt for one booking.
-struct BookingReceiptView: View {
-    let booking: Booking
+/// A small coloured label such as "Completed" or "Cancelled".
+struct BookingStatusPill: View {
+    let status: BookingStatus
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Image(systemName: booking.isPast ? "checkmark.seal.fill" : "ticket.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(Color.hawayaTeal)
-                    .padding(.top, 16)
-                Text(booking.isPast ? "Completed" : "Upcoming")
-                    .font(.caption.weight(.bold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .foregroundStyle(booking.isPast ? Color.hawayaSuccess : Color.hawayaTeal)
-                    .background(booking.isPast ? Color.hawayaSuccessLight : Color.hawayaTealLight, in: Capsule())
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(booking.activityTitle)
-                        .font(.title3.bold())
-                        .foregroundStyle(Color.hawayaInk)
-                    Divider()
-                    line("When", booking.start.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
-                    line("People", "\(booking.people)")
-                    line("Price per person", "BD " + (booking.total / Double(max(booking.people, 1))).formatted(.number.precision(.fractionLength(0...2))))
-                    Divider()
-                    line("Total paid", "BD " + booking.total.formatted(.number.precision(.fractionLength(0...2))))
-                    line("Paid with", "\(booking.cardBrand) •••• \(booking.cardLast4)")
-                    line("Booked on", booking.bookedAt.formatted(date: .abbreviated, time: .shortened))
-                    line("Reference", booking.paymentReference)
-                }
-                .hawayaCard()
-
-                Text("Simulated payment for the Hawaya prototype. No real money was charged.")
-                    .font(.caption)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(Color.hawayaMuted)
-            }
-            .padding(20)
-        }
-        .background(Color.hawayaBackground)
-        .navigationTitle("Receipt")
-        .navigationBarTitleDisplayMode(.inline)
+        Text(status.rawValue)
+            .font(.caption.weight(.bold))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .foregroundStyle(textColor)
+            .background(backColor, in: Capsule())
     }
 
-    private func line(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top) {
-            Text(label).foregroundStyle(Color.hawayaMuted)
-            Spacer()
-            Text(value)
-                .fontWeight(.semibold)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(Color.hawayaInk)
+    private var textColor: Color {
+        switch status {
+        case .upcoming: return .hawayaTeal
+        case .completed: return .hawayaSuccess
+        case .missed: return .hawayaMuted
+        case .cancelled: return .hawayaError
         }
-        .font(.subheadline)
+    }
+
+    private var backColor: Color {
+        switch status {
+        case .upcoming: return .hawayaTealLight
+        case .completed: return .hawayaSuccessLight
+        case .missed: return .hawayaBorder
+        case .cancelled: return .hawayaErrorLight
+        }
     }
 }
 
