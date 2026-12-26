@@ -8,10 +8,21 @@
 //  Sprint 3: every booking now records how it was paid, bookings are saved
 //  on the phone (one list per signed-in user), and the store splits them
 //  into upcoming and past bookings.
+//  Sprint 4: a booking can be changed or cancelled until 24 hours before it
+//  starts, and checking in marks it completed. My Log and Reviews can read
+//  `completed` to know what the user really attended.
 //
 
 import Foundation
 import Observation
+
+/// Where a booking is in its life.
+enum BookingStatus: String {
+    case upcoming = "Upcoming"
+    case completed = "Completed"        // the user checked in
+    case missed = "Not attended"        // the time passed without a check-in
+    case cancelled = "Cancelled"
+}
 
 /// One confirmed, paid booking.
 struct Booking: Identifiable, Hashable, Codable {
@@ -19,18 +30,50 @@ struct Booking: Identifiable, Hashable, Codable {
     let activityTitle: String
     let symbol: String
     let colorHex: String
-    let slotID: UUID
-    let start: Date
-    let people: Int
-    let total: Double        // BD, price × people
+    // These four can change when the user changes the booking (Sprint 4).
+    var slotID: UUID
+    var start: Date
+    var people: Int
+    var total: Double        // BD, price × people
     let bookedAt: Date
     // Sprint 3: how it was paid. Only the brand and last 4 digits are kept.
     let cardBrand: String    // e.g. "Visa"
     let cardLast4: String    // e.g. "4242"
     let paymentReference: String   // e.g. "HWY-7F3A9C"
 
-    /// True once the activity's start time has passed.
-    var isPast: Bool { start < .now }
+    // Sprint 4: empty until it happens. Bookings saved in Sprint 3 still load.
+    var checkedInAt: Date?
+    var cancelledAt: Date?
+
+    /// Changing and cancelling close this long before the start.
+    static let changeHours = 24
+
+    var status: BookingStatus {
+        if cancelledAt != nil { return .cancelled }
+        if checkedInAt != nil { return .completed }
+        return start < .now ? .missed : .upcoming
+    }
+
+    /// The last moment the booking can be changed or cancelled.
+    var changeDeadline: Date {
+        start.addingTimeInterval(-Double(Self.changeHours) * 60 * 60)
+    }
+
+    var canChange: Bool { status == .upcoming && Date.now < changeDeadline }
+
+    /// "BD 24" or "BD 7.5"
+    var totalText: String {
+        "BD " + total.formatted(.number.precision(.fractionLength(0...2)))
+    }
+
+    /// e.g. "Visa •••• 4242"
+    var cardText: String { "\(cardBrand) •••• \(cardLast4)" }
+
+    /// The activity this booking is for. Titles are used because the sample
+    /// activities get new ids every time the app starts.
+    var activity: Activity? {
+        SampleData.activities.first { $0.title == activityTitle }
+    }
 }
 
 /// Why a booking could not be made.
@@ -39,6 +82,27 @@ enum BookingError: Error, Equatable {
     case slotTaken
     /// The slot still has places, but fewer than the number of people.
     case notEnoughPlaces(left: Int)
+    /// It is less than 24 hours before the start (Sprint 4).
+    case tooLate
+
+    var title: String {
+        switch self {
+        case .slotTaken: return "Slot taken"
+        case .notEnoughPlaces: return "Not enough places"
+        case .tooLate: return "Too late to change"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .slotTaken:
+            return "Sorry, someone just booked the last place at this time. Please pick another time."
+        case .notEnoughPlaces(let left):
+            return "Only \(left) place\(left == 1 ? " is" : "s are") left at this time. Lower the number of people or pick another time."
+        case .tooLate:
+            return "Bookings can be changed or cancelled until \(Booking.changeHours) hours before they start."
+        }
+    }
 }
 
 /// Keeps the user's bookings, saves them on the phone, and checks every
@@ -48,9 +112,9 @@ final class BookingStore {
     /// All bookings, newest first.
     private(set) var bookings: [Booking] = []
 
-    /// Places taken in each slot since the sample data was loaded
-    /// (by this user, or by other explorers), keyed by slot id.
-    private var placesTaken: [UUID: Int] = [:]
+    /// Places other explorers took since the sample data was loaded, keyed
+    /// by slot id. The user's own places are counted from `bookings`.
+    private var takenByOthers: [UUID: Int] = [:]
 
     /// Slots where another explorer books the last place just before the
     /// user confirms. This lets us show the "slot taken" error in the
@@ -76,33 +140,53 @@ final class BookingStore {
 
     /// Bookings that haven't happened yet, soonest first.
     var upcoming: [Booking] {
-        bookings.filter { !$0.isPast }.sorted { $0.start < $1.start }
+        bookings.filter { $0.status == .upcoming }.sorted { $0.start < $1.start }
     }
 
-    /// Bookings that have already happened, most recent first.
+    /// Completed, missed and cancelled bookings, most recent first.
     var past: [Booking] {
-        bookings.filter(\.isPast).sorted { $0.start > $1.start }
+        bookings.filter { $0.status != .upcoming }.sorted { $0.start > $1.start }
     }
 
-    /// Total spent on all bookings, in BD.
-    var totalSpent: Double { bookings.reduce(0) { $0 + $1.total } }
+    /// Bookings the user checked in to, for My Log and Reviews (Sprint 4).
+    var completed: [Booking] {
+        bookings.filter { $0.status == .completed }.sorted { $0.start > $1.start }
+    }
+
+    /// The newest version of a booking, so screens show changes straight away.
+    func booking(_ id: UUID) -> Booking? {
+        bookings.first { $0.id == id }
+    }
+
+    /// Total spent in BD. Cancelled bookings were refunded, so they don't count.
+    var totalSpent: Double {
+        bookings.filter { $0.status != .cancelled }.reduce(0) { $0 + $1.total }
+    }
 
     // MARK: - Places
 
-    /// How many places are left in a slot right now.
-    func placesLeft(in slot: TimeSlot) -> Int {
-        max(slot.spotsLeft - placesTaken[slot.id, default: 0], 0)
+    /// How many places are left in a slot right now. When a booking is being
+    /// changed, its own places are ignored because they would be given back.
+    func placesLeft(in slot: TimeSlot, ignoring changing: Booking? = nil) -> Int {
+        let title = SampleData.activities.first { activity in
+            activity.slots.contains { $0.id == slot.id }
+        }?.title
+        let mine = bookings
+            .filter { $0.status != .cancelled && $0.id != changing?.id }
+            .filter { $0.slotID == slot.id || ($0.activityTitle == title && $0.start == slot.start) }
+            .reduce(0) { $0 + $1.people }
+        return max(slot.spotsLeft - takenByOthers[slot.id, default: 0] - mine, 0)
     }
 
     /// Checks the slot again before the user pays, and throws why it
     /// can't be booked. Nothing is charged if this fails.
-    func checkAvailability(of slot: TimeSlot, people: Int) throws {
+    func checkAvailability(of slot: TimeSlot, people: Int, changing: Booking? = nil) throws {
         // Another explorer got there first: their booking lands now.
         if lastPlaceGoesToSomeoneElse.contains(slot.id) {
             lastPlaceGoesToSomeoneElse.remove(slot.id)
-            placesTaken[slot.id, default: 0] += placesLeft(in: slot)
+            takenByOthers[slot.id, default: 0] += placesLeft(in: slot)
         }
-        let left = placesLeft(in: slot)
+        let left = placesLeft(in: slot, ignoring: changing)
         guard left > 0 else { throw BookingError.slotTaken }
         guard people <= left else { throw BookingError.notEnoughPlaces(left: left) }
     }
@@ -129,9 +213,38 @@ final class BookingStore {
             paymentReference: payment.reference
         )
         bookings.insert(booking, at: 0)
-        placesTaken[slot.id, default: 0] += people
         save()
         return booking
+    }
+
+    // MARK: - Changing, cancelling and checking in (Sprint 4)
+
+    /// Moves a booking to another time or number of people.
+    func change(_ booking: Booking, to slot: TimeSlot, people: Int, pricePerPerson: Double) throws {
+        guard let index = bookings.firstIndex(where: { $0.id == booking.id }) else { return }
+        guard bookings[index].canChange else { throw BookingError.tooLate }
+        try checkAvailability(of: slot, people: people, changing: booking)
+        bookings[index].slotID = slot.id
+        bookings[index].start = slot.start
+        bookings[index].people = people
+        bookings[index].total = pricePerPerson * Double(people)
+        save()
+    }
+
+    /// Cancels a booking. Its places open up again straight away.
+    func cancel(_ booking: Booking) throws {
+        guard let index = bookings.firstIndex(where: { $0.id == booking.id }) else { return }
+        guard bookings[index].canChange else { throw BookingError.tooLate }
+        bookings[index].cancelledAt = .now
+        save()
+    }
+
+    /// Marks a booking completed once its QR code has been scanned.
+    func checkIn(_ booking: Booking) {
+        guard let index = bookings.firstIndex(where: { $0.id == booking.id }),
+              bookings[index].status == .upcoming else { return }
+        bookings[index].checkedInAt = .now
+        save()
     }
 
     // MARK: - Saving
@@ -165,7 +278,8 @@ final class BookingStore {
                 total: activity.price * Double(people),
                 bookedAt: Calendar.current.date(byAdding: .day, value: -3, to: start)!,
                 cardBrand: brand.rawValue, cardLast4: last4,
-                paymentReference: PaymentSimulator.makeReference()
+                paymentReference: PaymentSimulator.makeReference(),
+                checkedInAt: start
             )
         }
         return [

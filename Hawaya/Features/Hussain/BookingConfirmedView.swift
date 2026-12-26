@@ -5,6 +5,7 @@
 //  Sprint 2: the "You're booked!" sheet shown after a booking is saved,
 //  with what was booked, when, for how many people and the total.
 //  Sprint 3: also shows the card it was paid with and the payment reference.
+//  Sprint 4: invite a friend, and the text says where to find the QR code.
 //
 
 import SwiftUI
@@ -45,12 +46,17 @@ struct BookingConfirmedView: View {
             }
             .hawayaCard()
 
-            Text("Show this booking at the activity. You can find it, and its receipt, in My bookings.")
+            Text("Show your QR code at the activity to check in. You can find it, and change or cancel, in My bookings.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.hawayaMuted)
 
             Spacer()
+
+            ShareLink(item: "I'm going to \(booking.activityTitle) on \(booking.start.formatted(date: .abbreviated, time: .shortened)). Join me on Hawaya!") {
+                Label("Invite a friend", systemImage: "person.badge.plus")
+            }
+            .buttonStyle(.hawayaSecondary)
 
             Button("Done") { dismiss() }
                 .buttonStyle(.hawayaPrimary)

@@ -1,0 +1,174 @@
+//
+//  BookingReceiptView.swift
+//  Hawaya · Owner: Hussain Abbass (202402527) · Sprint 3, extended Sprint 4 · F5 Booking
+//
+//  One booking: its status and receipt. Sprint 4 adds the QR code for
+//  checking in, Add to Calendar, changing the booking, and cancelling it with
+//  a confirmation and a simulated refund.
+//
+
+import SwiftUI
+
+struct BookingReceiptView: View {
+    let bookingID: UUID
+
+    @Environment(BookingStore.self) private var store
+    @State private var showChange = false
+    @State private var askCancel = false
+    /// The alert to show after cancelling or using the calendar.
+    @State private var alertTitle = ""
+    @State private var alertText = ""
+    @State private var showAlert = false
+
+    var body: some View {
+        Group {
+            if let booking = store.booking(bookingID) {
+                content(booking)
+            } else {
+                ContentUnavailableView("Booking not found", systemImage: "questionmark.circle")
+            }
+        }
+        .background(Color.hawayaBackground)
+        .navigationTitle("Booking")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func content(_ booking: Booking) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                BookingStatusPill(status: booking.status)
+                    .padding(.top, 8)
+                if booking.status == .upcoming { checkInCard(booking) }
+                receiptCard(booking)
+                if booking.status == .upcoming { actions(booking) }
+
+                Text("Simulated payment for the Hawaya prototype. No real money was charged.")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Color.hawayaMuted)
+            }
+            .padding(20)
+        }
+        .sheet(isPresented: $showChange) { ChangeBookingView(booking: booking) }
+        .confirmationDialog("Cancel this booking?", isPresented: $askCancel, titleVisibility: .visible) {
+            Button("Cancel booking", role: .destructive) { cancel(booking) }
+            Button("Keep booking", role: .cancel) { }
+        } message: {
+            Text("\(booking.totalText) will be refunded to \(booking.cardText).")
+        }
+        .alert(alertTitle, isPresented: $showAlert) {
+            Button("OK") { }
+        } message: {
+            Text(alertText)
+        }
+    }
+
+    // MARK: - Check-in
+
+    private func checkInCard(_ booking: Booking) -> some View {
+        VStack(spacing: 12) {
+            QRCodeView(text: "hawaya-booking:\(booking.paymentReference)")
+                .frame(width: 180, height: 180)
+                .accessibilityLabel("Check-in QR code for \(booking.paymentReference)")
+            Text("Show this code when you arrive")
+                .font(.headline)
+                .foregroundStyle(Color.hawayaInk)
+            Text("Checking in marks the activity as completed, so you can review it.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.hawayaMuted)
+            // Stands in for the provider's scanner, like the test cards in the payment step.
+            DisclosureGroup("Demo check-in") {
+                Button("Pretend the provider scanned it") { store.checkIn(booking) }
+                    .buttonStyle(.hawayaSecondary)
+                    .padding(.top, 8)
+            }
+            .tint(Color.hawayaTeal)
+        }
+        .frame(maxWidth: .infinity)
+        .hawayaCard()
+    }
+
+    // MARK: - Receipt
+
+    private func receiptCard(_ booking: Booking) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(booking.activityTitle)
+                .font(.title3.bold())
+                .foregroundStyle(Color.hawayaInk)
+            Divider()
+            line("When", booking.start.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
+            line("People", "\(booking.people)")
+            if let checkedInAt = booking.checkedInAt {
+                line("Checked in", checkedInAt.formatted(date: .abbreviated, time: .shortened))
+            }
+            Divider()
+            line(booking.status == .cancelled ? "Refunded" : "Total paid", booking.totalText)
+            line("Card", booking.cardText)
+            line("Booked on", booking.bookedAt.formatted(date: .abbreviated, time: .shortened))
+            if let cancelledAt = booking.cancelledAt {
+                line("Cancelled on", cancelledAt.formatted(date: .abbreviated, time: .shortened))
+            }
+            line("Reference", booking.paymentReference)
+        }
+        .hawayaCard()
+    }
+
+    private func line(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .top) {
+            Text(label).foregroundStyle(Color.hawayaMuted)
+            Spacer()
+            Text(value)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(Color.hawayaInk)
+        }
+        .font(.subheadline)
+    }
+
+    // MARK: - Actions
+
+    private func actions(_ booking: Booking) -> some View {
+        VStack(spacing: 12) {
+            Button {
+                Task { show("Calendar", await BookingCalendar.add(booking)) }
+            } label: {
+                Label("Add to Calendar", systemImage: "calendar.badge.plus")
+            }
+            .buttonStyle(.hawayaSecondary)
+
+            if booking.canChange {
+                Button { showChange = true } label: {
+                    Label("Change booking", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.hawayaSecondary)
+                Button("Cancel booking", role: .destructive) { askCancel = true }
+                    .foregroundStyle(Color.hawayaError)
+                    .frame(minHeight: 44)
+                Text("Free to change or cancel until \(booking.changeDeadline.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())).")
+                    .font(.footnote)
+                    .foregroundStyle(Color.hawayaMuted)
+            } else {
+                Text(BookingError.tooLate.message)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Color.hawayaMuted)
+            }
+        }
+    }
+
+    private func cancel(_ booking: Booking) {
+        do {
+            try store.cancel(booking)
+            show("Booking cancelled", "\(booking.totalText) was refunded to \(booking.cardText) (simulated).")
+        } catch {
+            show(BookingError.tooLate.title, BookingError.tooLate.message)
+        }
+    }
+
+    private func show(_ title: String, _ text: String) {
+        alertTitle = title
+        alertText = text
+        showAlert = true
+    }
+}
