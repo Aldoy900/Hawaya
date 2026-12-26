@@ -10,6 +10,7 @@
 
 import SwiftUI
 import MapKit
+import UIKit
 
 // MARK: - Adapter for the team's shared Activity model
 
@@ -61,6 +62,7 @@ private enum DistanceOption: CaseIterable, Identifiable {
 struct ActivityMapView: View {
 
     @StateObject private var location = LocationManager()
+    @Environment(\.openURL) private var openURL
 
     @State private var position: MapCameraPosition = .userLocation(
         fallback: .region(
@@ -263,9 +265,9 @@ struct ActivityMapView: View {
 
     private var overlays: some View {
         VStack(spacing: 10) {
-            if !location.isAuthorized {
-                note("Location is off, distances are measured from Manama.")
-            } else if location.userLocation == nil {
+            if location.authorizationStatus == .denied || location.authorizationStatus == .restricted {
+                locationOffBanner
+            } else if location.isAuthorized && location.userLocation == nil {
                 note("Finding your location…")
             }
 
@@ -275,9 +277,19 @@ struct ActivityMapView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                     Text("No activities nearby").font(.headline)
-                    Text("Try a bigger distance, like All Bahrain.")
+                    Text(distanceOption == .all
+                         ? "There are no activities to show yet."
+                         : "Nothing found \(distanceOption.label.lowercased()). Try a bigger distance.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    if distanceOption != .all {
+                        Button("Show all Bahrain") { distanceOption = .all }
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(.borderedProminent)
+                            .tint(Color.hawayaTeal)
+                            .padding(.top, 4)
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity)
@@ -294,6 +306,26 @@ struct ActivityMapView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 80)       // keeps the cards above the tab bar
+    }
+
+    /// Shown when the user has refused location access.
+    private var locationOffBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "location.slash.fill")
+                .foregroundStyle(.orange)
+            Text("Location is off. Distances are measured from Manama.")
+                .font(.caption)
+            Spacer(minLength: 0)
+            Button("Turn on") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            }
+            .font(.caption.weight(.bold))
+            .foregroundStyle(Color.hawayaTeal)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func note(_ text: String) -> some View {

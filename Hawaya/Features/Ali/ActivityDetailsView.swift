@@ -1,6 +1,6 @@
 //
 //  ActivityDetailsView.swift
-//  Hawaya – Sprint 3 (F4 Activity details)
+//  Hawaya – Sprint 3/4 (F4 Activity details)
 //
 //  Details for any sample activity: info, rating, save heart and reviews.
 //  Opened from the card that appears when a pin is tapped on the map.
@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import MapKit
 import CoreLocation
 
 /// Sample reviews for this screen. Swap for the team's shared reviews once they exist.
@@ -44,7 +45,13 @@ struct ActivityDetailsView: View {
         .navigationTitle(activity.mapTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ShareLink(item: shareText) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(Color.hawayaTeal)
+                }
+                .accessibilityLabel("Share")
+
                 Button {
                     withAnimation(.spring(duration: 0.25)) { isSaved.toggle() }
                 } label: {
@@ -54,6 +61,36 @@ struct ActivityDetailsView: View {
                 .accessibilityLabel(isSaved ? "Remove from saved" : "Save")
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            Button(action: openDirections) {
+                Label("Get directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(Color.hawayaTeal, in: Capsule())
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 72)        // keeps the button above the tab bar
+            .background(.ultraThinMaterial)
+        }
+    }
+
+    // MARK: Share and directions
+
+    private var shareText: String {
+        "\(activity.mapTitle) by \(activity.provider) in \(activity.mapArea), \(activity.mapPrice) per person. Found on Hawaya."
+    }
+
+    /// Opens Apple Maps with directions to the activity.
+    private func openDirections() {
+        let location = CLLocation(latitude: activity.latitude, longitude: activity.longitude)
+        let item = MKMapItem(location: location, address: nil)
+        item.name = activity.mapTitle
+        item.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
+        ])
     }
 
     // MARK: Header
