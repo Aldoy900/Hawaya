@@ -5,6 +5,7 @@
 //  Sprint 2 · F9: the new listing form (title, price, time slots) with checks
 //  for empty fields. A new listing is saved as Pending. The same form edits
 //  and deletes an existing listing. Also holds the time-slot editor.
+// Sprint 4: new, resubmitted and edited listings are kept in step with the admin queue.
 //
 
 import SwiftUI
@@ -127,8 +128,10 @@ struct ListingFormView: View {
     }
 
     private var saveTitle: String {
-        if case .add = mode { return "Submit for approval" }
-        return "Save changes"
+        switch mode {
+        case .add: return "Submit for approval"
+        case .edit(let listing): return listing.status == .drafts ? "Submit for approval" : "Save changes"
+        }
     }
 
     // MARK: Actions
@@ -142,14 +145,25 @@ struct ListingFormView: View {
 
         switch mode {
         case .add:
-            store.add(Listing(title: cleanTitle, price: price, slots: slots.sorted(), status: .pending))
+            let listing = Listing(title: cleanTitle, price: price, slots: slots.sorted(), status: .pending)
+            store.add(listing)
+            AdminQueueStore.shared.submit(listing)   // it now waits in the admin's queue
         case .edit(let original):
             // Start from the latest copy in the store, then change only what the form edits.
             var updated = store.listing(withID: original.id) ?? original
             updated.title = cleanTitle
             updated.price = price
             updated.slots = slots.sorted()
-            store.update(updated)
+            if updated.status == .drafts {
+                // Saving a draft (or a rejected listing) sends it for approval.
+                updated.status = .pending
+                updated.rejectionReason = nil
+                store.update(updated)
+                AdminQueueStore.shared.submit(updated)
+            } else {
+                store.update(updated)
+                AdminQueueStore.shared.refresh(updated)   // keep a waiting queue item up to date
+            }
         }
         onSaved?()
         dismiss()
@@ -158,6 +172,7 @@ struct ListingFormView: View {
     private func deleteListing() {
         if case .edit(let listing) = mode {
             store.delete(listing)
+            AdminQueueStore.shared.remove(listingID: listing.id)
         }
         dismiss()
     }
@@ -314,6 +329,7 @@ struct ManageSlotsView: View {
         var updated = store.listing(withID: listing.id) ?? listing
         updated.slots = slots.sorted()
         store.update(updated)
+        AdminQueueStore.shared.refresh(updated)
         dismiss()
     }
 }
