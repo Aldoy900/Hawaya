@@ -7,17 +7,30 @@
 //  Sprint 2 (week 2 additions): a rating summary at the top (average
 //  stars and how many reviews gave each star), and tapping a review
 //  opens it for editing.
+//  Sprint 4: only activities the user checked in to can be reviewed, deleting
+//  asks first, and the people button opens other explorers' reviews.
 //
 
 import SwiftUI
 
 struct MyReviewsView: View {
     @Environment(ReviewStore.self) private var store
+    @Environment(BookingStore.self) private var bookingStore
 
     /// The activity picked from the + menu. Setting it opens the write screen.
     @State private var activityToReview: Activity?
     /// The review tapped in the list. Setting it opens the edit screen.
     @State private var reviewToEdit: Review?
+    /// The reviews swiped to delete, while asking to confirm.
+    @State private var offsetsToDelete: IndexSet?
+
+    /// Activities the user attended (checked in) and hasn't reviewed yet.
+    private var canReview: [Activity] {
+        SampleData.activities.filter { activity in
+            bookingStore.completed.contains { $0.activityTitle == activity.title }
+                && !store.reviews.contains { $0.activityTitle == activity.title }
+        }
+    }
 
     var body: some View {
         Group {
@@ -44,7 +57,7 @@ struct MyReviewsView: View {
                             .listRowBackground(Color.white)
                         }
                         .onDelete { offsets in
-                            store.delete(at: offsets)
+                            offsetsToDelete = offsets
                         }
                     }
                 }
@@ -55,8 +68,16 @@ struct MyReviewsView: View {
         .navigationTitle("My reviews")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { CommunityReviewsView() } label: {
+                    Label("Other explorers' reviews", systemImage: "person.2")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    ForEach(SampleData.activities) { activity in
+                    if canReview.isEmpty {
+                        Text("Check in to a booking first, then you can review it.")
+                    }
+                    ForEach(canReview) { activity in
                         Button(activity.title) {
                             activityToReview = activity
                         }
@@ -66,6 +87,15 @@ struct MyReviewsView: View {
                 }
                 .accessibilityLabel("Write a review")
             }
+        }
+        .confirmationDialog("Delete this review?", isPresented: Binding(
+            get: { offsetsToDelete != nil },
+            set: { if !$0 { offsetsToDelete = nil } }
+        ), titleVisibility: .visible, presenting: offsetsToDelete) { offsets in
+            Button("Delete review", role: .destructive) { store.delete(at: offsets) }
+            Button("Keep it", role: .cancel) { }
+        } message: { _ in
+            Text("Other explorers won't see it any more. This can't be undone.")
         }
         .navigationDestination(item: $activityToReview) { activity in
             WriteReviewView(activity: activity)
@@ -187,4 +217,5 @@ struct ReviewRow: View {
         MyReviewsView()
     }
     .environment(ReviewStore())
+    .environment(BookingStore())
 }

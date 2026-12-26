@@ -26,5 +26,8 @@ struct AbdullaDevScreens: View {
             MyReviewsView()
                 .environment(reviewStore)
         }
+        NavigationLink("F8 · Explorer reviews") {
+            CommunityReviewsView()
+        }
     }
 }
