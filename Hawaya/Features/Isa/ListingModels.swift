@@ -4,6 +4,7 @@
 //
 //  Sprint 2 · F9: the provider's listings and the store that keeps them.
 //  Only Isa edits this file.
+// Sprint 4: a rejected listing keeps the admin's reason, the admin queue can change a listing's status.
 //
 
 import SwiftUI
@@ -32,6 +33,7 @@ struct Listing: Identifiable {
     var rating: Double?
     var reviewCount: Int
     var tint: Color
+    var rejectionReason: String?   // set when an admin sends a listing back to Drafts
 
     init(id: UUID = UUID(),
          title: String,
@@ -41,7 +43,8 @@ struct Listing: Identifiable {
          bookingsThisWeek: Int = 0,
          rating: Double? = nil,
          reviewCount: Int = 0,
-         tint: Color = Color(hex: 0xDDCAAD)) {
+         tint: Color = Color(hex: 0xDDCAAD),
+         rejectionReason: String? = nil) {
         self.id = id
         self.title = title
         self.price = price
@@ -51,6 +54,7 @@ struct Listing: Identifiable {
         self.rating = rating
         self.reviewCount = reviewCount
         self.tint = tint
+        self.rejectionReason = rejectionReason
     }
 
     /// "BD 12" or "BD 7.5"
@@ -71,6 +75,7 @@ struct Listing: Identifiable {
         case .pending:
             return "\(priceText) · \(slotText) · Awaiting review"
         case .drafts:
+            if let rejectionReason { return "Rejected: \(rejectionReason)" }
             return "\(priceText) · \(slotText) · Not published yet"
         }
     }
@@ -105,8 +110,8 @@ extension Listing {
                     slots: [slot(4, 9), slot(6, 9)],
                     status: .live, bookingsThisWeek: 7, rating: 4.9, reviewCount: 41,
                     tint: Color(hex: 0xDDCAAD)),
-            Listing(title: "Weekend Glazing Workshop", price: 18,
-                    slots: [slot(5, 11), slot(6, 11)],
+            Listing(title: "Wheel Throwing, Level 2", price: 18,
+                    slots: [slot(2, 18), slot(4, 18), slot(6, 18)],
                     status: .pending),
             Listing(title: "Kids Clay Party", price: 25,
                     slots: [slot(7, 15)],
@@ -119,7 +124,7 @@ extension Listing {
 // MARK: - Store
 
 /// One copy of the provider's listings, shared by every screen in this feature.
-/// (Admin queue can read the same list.)
+/// The admin queue reads and changes the same list.
 @MainActor
 @Observable
 final class ListingStore {
@@ -148,5 +153,17 @@ final class ListingStore {
 
     func delete(_ listing: Listing) {
         listings.removeAll { $0.id == listing.id }
+    }
+
+    /// Used by the admin queue: approving makes a listing Live, rejecting sends it back to Drafts.
+    func setStatus(of id: UUID, to status: ListingStatus, reason: String? = nil) {
+        guard let index = listings.firstIndex(where: { $0.id == id }) else { return }
+        listings[index].status = status
+        listings[index].rejectionReason = reason
+    }
+
+    /// Puts the sample listings back, so the demo can be run again.
+    func reset() {
+        listings = Listing.samples
     }
 }

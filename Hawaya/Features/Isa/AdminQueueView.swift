@@ -6,6 +6,7 @@
 //  The admin's queue with Listings, Meetups and Reports tabs. Each waiting item
 //  can be approved, or rejected with a reason. Decided items move to a
 //  "Decided" list under the queue. Only Isa edits this file.
+//Sprint 4: approved listings go live in My Listings, and reported reviews are hidden or kept.
 //
  
 import SwiftUI
@@ -35,8 +36,13 @@ struct AdminQueueView: View {
                 ForEach(waiting) { item in
                     QueueCard(item: item,
                               onPreview: { previewing = item },
-                              onApprove: { store.approve(item) },
-                              onReject: { rejecting = item })
+                              onApprove: {
+                                  // Reports are hidden or kept; everything else is approved or rejected.
+                                  if item.kind == .reports { store.hide(item) } else { store.approve(item) }
+                              },
+                              onReject: {
+                                  if item.kind == .reports { store.keep(item) } else { rejecting = item }
+                              })
                 }
 
                 let decided = store.decided(of: selected)
@@ -155,18 +161,18 @@ struct QueueCard: View {
 
             HStack(spacing: 12) {
                 Button(action: onReject) {
-                    Text("Reject…")
+                    Text(item.kind.rejectTitle)
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .foregroundStyle(Color.hawayaInk)
                         .background(Color.hawayaBackground, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Reject \(item.title)")
+                .accessibilityLabel("\(item.kind.rejectTitle) \(item.title)")
 
-                Button("Approve", action: onApprove)
+                Button(item.kind.approveTitle, action: onApprove)
                     .buttonStyle(.hawayaPrimary)
-                    .accessibilityLabel("Approve \(item.title)")
+                    .accessibilityLabel("\(item.kind.approveTitle) \(item.title)")
             }
         }
         .hawayaCard()
@@ -209,6 +215,17 @@ struct DecidedRow: View {
             if let reason = item.rejectionReason {
                 Text("Reason: \(reason)")
                     .font(.footnote)
+                    .foregroundStyle(Color.hawayaMuted)
+            }
+            // What happened in My Listings (only for a provider's own listing).
+            if item.listingID != nil, item.status == .approved {
+                Label("Now Live in My Listings", systemImage: "arrow.right.circle")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.hawayaTeal)
+            }
+            if item.listingID != nil, item.status == .rejected {
+                Label("Sent back to Drafts", systemImage: "arrow.uturn.backward.circle")
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.hawayaMuted)
             }
         }

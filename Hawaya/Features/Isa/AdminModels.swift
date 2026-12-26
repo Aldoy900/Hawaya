@@ -1,12 +1,14 @@
 
 //
 //  AdminModels.swift
-//  Hawaya · Owner: Isa Althawadi (202300386) · Sprint 3 · Feature F10 (Admin approval)
+//  Hawaya · Owner: Isa Althawadi (202300386) · Sprint 3/4 · Feature F10 (Admin approval)
 //
 //  The items the admin has to decide on, and the store that keeps them.
 //  Listings come from the shared sample data.
-//  Only Isa edits this file.
 //
+//Sprint 4: Approving a listing makes it live in My Listing, and rejecting a listing sends it back to Drafts.
+//
+//Only Isa edits this file.
  
 import SwiftUI
 import Observation
@@ -21,9 +23,13 @@ enum QueueKind: String, CaseIterable, Identifiable {
     var id: Self { self }
 
     /// Small heading above the item's longer text in the preview.
+    /// The two buttons on a card. Reports are hidden or kept; everything else is approved or rejected.
+    var approveTitle: String { self == .reports ? "Hide" : "Approve" }
+    var rejectTitle: String { self == .reports ? "Keep" : "Reject…" }
+
     var detailsLabel: String {
         switch self {
-        case .listings: return "Description"
+        case .listings: return "Details"
         case .meetups: return "About"
         case .reports: return "Reported review"
         }
@@ -36,12 +42,16 @@ enum QueueStatus {
     case pending
     case approved
     case rejected
+    case hidden      // reports: the reported review is hidden
+    case kept        // reports: the reported review stays
 
     var title: String {
         switch self {
         case .pending: return "Pending"
         case .approved: return "Approved"
         case .rejected: return "Rejected"
+        case .hidden: return "Hidden"
+        case .kept: return "Kept"
         }
     }
 
@@ -51,22 +61,24 @@ enum QueueStatus {
         case .pending: return "clock"
         case .approved: return "checkmark.circle.fill"
         case .rejected: return "xmark.circle.fill"
+        case .hidden: return "eye.slash.fill"
+        case .kept: return "eye.fill"
         }
     }
 
     var color: Color {
         switch self {
-        case .pending: return .hawayaMuted
+        case .pending, .kept: return .hawayaMuted
         case .approved: return .hawayaSuccess
-        case .rejected: return .hawayaError
+        case .rejected, .hidden: return .hawayaError
         }
     }
 
     var lightColor: Color {
         switch self {
-        case .pending: return .hawayaBorder
+        case .pending, .kept: return .hawayaBorder
         case .approved: return .hawayaSuccessLight
-        case .rejected: return .hawayaErrorLight
+        case .rejected, .hidden: return .hawayaErrorLight
         }
     }
 }
@@ -90,6 +102,7 @@ struct QueueItem: Identifiable {
     let details: String        // longer text shown in the preview
     let submittedAt: Date
     var checks: [QueueCheck] = []
+    var listingID: UUID?       // set when the item is a provider's listing in My Listings
     var status: QueueStatus = .pending
     var rejectionReason: String?
 }
@@ -106,19 +119,27 @@ extension QueueItem {
         count == 1 ? "1 time slot" : "\(count) time slots"
     }
 
-    // Listings waiting for approval.
+    /// The queue item for a listing that a provider has sent for approval in My Listings.
+    static func forListing(_ listing: Listing, submittedAt: Date = .now) -> QueueItem {
+        let times = listing.slots.sorted()
+            .map { "• " + $0.formatted(date: .abbreviated, time: .shortened) }
+            .joined(separator: "\n")
+        return QueueItem(kind: .listings, title: listing.title,
+                         submittedBy: "Clay House Studio",
+                         summary: "Paid class · \(listing.priceText) · \(slotText(listing.slots.count))",
+                         details: "Time slots:\n" + times,
+                         submittedAt: submittedAt,
+                         checks: [QueueCheck(text: "Title added", passed: !listing.title.isEmpty),
+                                  QueueCheck(text: "Price shown", passed: listing.price > 0),
+                                  QueueCheck(text: "Time slots added", passed: !listing.slots.isEmpty)],
+                         listingID: listing.id)
+    }
+
+    // Listings waiting for approval: the pending ones in My Listings, and one from another provider.
     private static var listingSamples: [QueueItem] {
-        var list = [
-            QueueItem(kind: .listings, title: "Wheel Throwing, Level 2",
-                      submittedBy: "Clay House Studio",
-                      summary: "Paid class · BD 18 · 3 time slots a week · Adliya",
-                      details: "Move on from the basics and learn to centre, pull and trim taller forms on the wheel. Intro to Pottery is recommended first.",
-                      submittedAt: hoursAgo(2),
-                      checks: [QueueCheck(text: "CR number added", passed: true),
-                               QueueCheck(text: "3 photos", passed: true),
-                               QueueCheck(text: "Price shown", passed: true),
-                               QueueCheck(text: "Location set", passed: true)])
-        ]
+        var list = ListingStore.shared.listings(with: .pending).map {
+            forListing($0, submittedAt: hoursAgo(2))
+        }
 
         // Desert Stargazing comes from the team's shared sample data (Shared/SampleData.swift).
         if let stars = SampleData.activities.first(where: { $0.provider == "Sakhir Adventures" }) {
@@ -152,9 +173,14 @@ extension QueueItem {
         ]
     }
 
-    // Reported reviews. The activity name comes from the shared sample data.
+    // Reported reviews. The first activity name comes from the shared sample data.
     private static var reportSamples: [QueueItem] {
         [
+            QueueItem(kind: .reports, title: "Sunset Kayaking",
+                      submittedBy: "Reported by Omar T.",
+                      summary: "Reason given: Not relevant",
+                      details: "“The mangroves at sunset were beautiful and the guide was very patient with beginners.”",
+                      submittedAt: hoursAgo(6)),
             QueueItem(kind: .reports, title: SampleData.activities.first?.title ?? "Intro to Pottery",
                       submittedBy: "Reported by Sara H.",
                       summary: "Reason given: Spam",
@@ -185,7 +211,7 @@ final class AdminQueueStore {
             .sorted { $0.submittedAt > $1.submittedAt }
     }
 
-    /// Items of one kind that have already been approved or rejected.
+    /// Items of one kind that have already been decided.
     func decided(of kind: QueueKind) -> [QueueItem] {
         items.filter { $0.kind == kind && $0.status != .pending }
     }
@@ -194,20 +220,63 @@ final class AdminQueueStore {
         items(of: kind, status: .pending).count
     }
 
+    /// Approve: a provider's listing becomes Live in My Listings.
     func approve(_ item: QueueItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[index].status = .approved
         items[index].rejectionReason = nil
+        if let listingID = item.listingID {
+            ListingStore.shared.setStatus(of: listingID, to: .live)
+        }
     }
 
+    /// Reject: a provider's listing goes back to Drafts, with the reason shown on its card.
     func reject(_ item: QueueItem, reason: String) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[index].status = .rejected
         items[index].rejectionReason = reason
+        if let listingID = item.listingID {
+            ListingStore.shared.setStatus(of: listingID, to: .drafts, reason: reason)
+        }
     }
 
-    /// Puts the sample items back, so the demo can be run again.
+    /// Reports: hide the reported review.
+    func hide(_ item: QueueItem) {
+        decide(item, as: .hidden)
+    }
+
+    /// Reports: keep the reported review.
+    func keep(_ item: QueueItem) {
+        decide(item, as: .kept)
+    }
+
+    private func decide(_ item: QueueItem, as status: QueueStatus) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index].status = status
+    }
+
+    // MARK: Listings sent from My Listings
+
+    /// A provider sent a listing for approval: add it to the queue (once).
+    func submit(_ listing: Listing) {
+        guard !items.contains(where: { $0.listingID == listing.id && $0.status == .pending }) else { return }
+        items.append(QueueItem.forListing(listing))
+    }
+
+    /// A provider changed a listing that is still waiting: update its queue item.
+    func refresh(_ listing: Listing) {
+        guard let index = items.firstIndex(where: { $0.listingID == listing.id && $0.status == .pending }) else { return }
+        items[index] = QueueItem.forListing(listing, submittedAt: items[index].submittedAt)
+    }
+
+    /// A provider deleted a listing: take it out of the queue.
+    func remove(listingID: UUID) {
+        items.removeAll { $0.listingID == listingID }
+    }
+
+    /// Puts the sample listings and queue items back, so the demo can be run again.
     func reset() {
+        ListingStore.shared.reset()
         items = QueueItem.samples
     }
 }
