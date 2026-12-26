@@ -6,6 +6,8 @@
 //  reviews (Abdulla's screen), switching role for the demo, and sign out.
 //  The Developer menu is still here for testing.
 //  Sprint 3: Providers see their business details and approval status.
+//  Sprint 4: Saved activities, and an Account section with change password
+//  and delete account.
 //
 
 import SwiftUI
@@ -63,6 +65,11 @@ struct ProfileView: View {
                 }
 
                 Section("Activity") {
+                    NavigationLink {
+                        SavedActivitiesView()
+                    } label: {
+                        LabeledContent("Saved activities", value: "\(session.savedTitles.count)")
+                    }
                     NavigationLink("My reviews") { MyReviewsView() }
                     NavigationLink("Payment methods") { PaymentMethodsView() }   // Hussain's saved cards (Sprint 4)
                 }
@@ -81,6 +88,12 @@ struct ProfileView: View {
                 } footer: {
                     Text("For the demo: see the Explorer and Provider sides of Hawaya.")
                 }
+            }
+
+            Section("Account") {
+                NavigationLink("Change password") { ChangePasswordView() }
+                NavigationLink("Delete account") { DeleteAccountView() }
+                    .foregroundStyle(Color.hawayaError)
             }
 
             Section {

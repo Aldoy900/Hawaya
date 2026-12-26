@@ -1,6 +1,6 @@
 //
 //  AuthService.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3 · Feature F1
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3, updated Sprint 4 · Feature F1
 //
 //  The only file that talks to Firebase.
 //  - Firebase Authentication: create account, log in, reset password,
@@ -35,6 +35,7 @@ struct StoredProfile {
     var role: UserRole
     var interests: [String]
     var governorate: String
+    var saved: [String] = []      // titles of the activities the user tapped the heart on
 }
 
 /// One provider waiting for (or already given) a supervisor's decision.
@@ -125,6 +126,48 @@ enum AuthService {
         #endif
     }
 
+    // MARK: Account settings (Sprint 4)
+
+    /// Changes the password. Firebase asks for the current password first,
+    /// so a stranger holding an unlocked phone can't change it.
+    static func changePassword(email: String, current: String, new: String) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            guard let user = Auth.auth().currentUser else { throw HawayaAuthError(message: "Please log in again.") }
+            do {
+                let credential = EmailAuthProvider.credential(withEmail: email, password: current)
+                try await user.reauthenticate(with: credential)
+                try await user.updatePassword(to: new)
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        throw HawayaAuthError(message: "Changing the password needs Firebase, which is not set up yet.")
+    }
+
+    /// Deletes the account for good: the user's Firestore data first, then the login itself.
+    static func deleteAccount(uid: String, email: String, password: String) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            guard let user = Auth.auth().currentUser else { throw HawayaAuthError(message: "Please log in again.") }
+            do {
+                let credential = EmailAuthProvider.credential(withEmail: email, password: password)
+                try await user.reauthenticate(with: credential)
+                let db = Firestore.firestore()
+                try await db.collection("users").document(uid).delete()
+                try await db.collection("vendors").document(uid).delete()
+                try await user.delete()
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        LocalStore.remove(uid)
+    }
+
     // MARK: Email verification (providers)
 
     /// Emails the verification link to the signed-in user.
@@ -171,6 +214,7 @@ enum AuthService {
                 "role": profile.role.rawValue,
                 "interests": profile.interests,
                 "governorate": profile.governorate,
+                "saved": profile.saved,
                 "updatedAt": FieldValue.serverTimestamp()
             ]
             do {
@@ -191,7 +235,8 @@ enum AuthService {
                 name: data["name"] as? String ?? "",
                 role: UserRole(rawValue: data["role"] as? String ?? "") ?? .explorer,
                 interests: data["interests"] as? [String] ?? [],
-                governorate: data["governorate"] as? String ?? "Capital"
+                governorate: data["governorate"] as? String ?? "Capital",
+                saved: data["saved"] as? [String] ?? []
             )
         }
         #endif
@@ -336,6 +381,7 @@ enum AuthService {
             return HawayaAuthError(message: "Email or password is incorrect.")
         case .networkError: return HawayaAuthError(message: "No internet connection. Check it and try again.")
         case .tooManyRequests: return HawayaAuthError(message: "Too many tries. Wait a minute and try again.")
+        case .requiresRecentLogin: return HawayaAuthError(message: "For your safety, log out and log in again, then try once more.")
         default: return HawayaAuthError(message: "Something went wrong. Please try again.")
         }
     }
@@ -357,6 +403,12 @@ private enum LocalStore {
     static func save(_ record: VendorRecord) {
         var all = vendors
         all[record.uid] = record
+        UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: key)
+    }
+
+    static func remove(_ uid: String) {
+        var all = vendors
+        all[uid] = nil
         UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: key)
     }
 
