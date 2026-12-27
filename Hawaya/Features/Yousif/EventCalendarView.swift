@@ -202,12 +202,17 @@ struct EventCalendarView: View {
         VStack(spacing: 12) {
             header(shownMonth.formatted(.dateTime.month(.wide).year()), unit: "month", move: moveMonth)
 
-            LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(Array(weekdayNames.enumerated()), id: \.offset) { _, name in
+            // The names have their own row, so their ids can't clash with the days' ids.
+            HStack(spacing: 4) {
+                ForEach(weekdayNames, id: \.self) { name in
                     Text(name)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.hawayaMuted)
+                        .frame(maxWidth: .infinity)
                 }
+            }
+
+            LazyVGrid(columns: columns, spacing: 4) {
                 ForEach(Array(daysInGrid.enumerated()), id: \.offset) { _, day in
                     if let day {
                         dayCell(day, events: eventsByDay[day] ?? [])
