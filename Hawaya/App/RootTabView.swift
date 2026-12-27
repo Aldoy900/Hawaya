@@ -1,11 +1,12 @@
 //
 //  RootTabView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, linked Sprint 4
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, linked Sprint 4 and final app
 //
 //  The app's tabs, now showing everyone's real screens instead of placeholders:
 //  - Explorers: Discover (Sprint 3), Map (Ali), Bookings (Hussain), My Log (Abdulla), Profile.
 //  - Providers: their Listings (Isa) and Profile, once a supervisor approves them.
 //  - Supervisor (Admin): Vendor requests (Sprint 3), Isa's review queue (F10) and Profile.
+//  - Hosts: their Meetups (Hussain, F6), Discover, Calendar (F11), Bookings and Profile.
 //  Sprint 4: Bookings shows Hussain's My bookings, and Admin gets Isa's queue.
 //  The shared stores are created once here, so a booking or review made in
 //  one tab is still there in the others.
@@ -26,7 +27,8 @@ struct RootTabView: View {
             switch session.role {
             case .provider: providerTabs
             case .admin: supervisorTabs
-            default: explorerTabs   // Host screens are added in a later sprint
+            case .host: hostTabs
+            case .explorer: explorerTabs
             }
         }
         .environment(bookingStore)
@@ -47,11 +49,33 @@ struct RootTabView: View {
                         .navigationBarTitleDisplayMode(.inline)
                 }
             }
-            Tab("Bookings", systemImage: "calendar") {
+            Tab("Bookings", systemImage: "ticket") {
                 NavigationStack { MyBookingsView() }
             }
             Tab("My Log", systemImage: "medal") {
                 NavigationStack { MyLogView() }
+            }
+            Tab("Profile", systemImage: "person.crop.circle") {
+                NavigationStack { ProfileView() }
+            }
+        }
+    }
+
+    /// Host role: running meetups comes first, but a host can still find and
+    /// book activities like everyone else.
+    private var hostTabs: some View {
+        TabView {
+            Tab("Meetups", systemImage: "person.3") {
+                NavigationStack { MeetupsView() }
+            }
+            Tab("Discover", systemImage: "safari") {
+                NavigationStack { DiscoverView() }
+            }
+            Tab("Calendar", systemImage: "calendar") {
+                NavigationStack { EventCalendarView() }
+            }
+            Tab("Bookings", systemImage: "ticket") {
+                NavigationStack { MyBookingsView() }
             }
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack { ProfileView() }
@@ -72,6 +96,8 @@ struct RootTabView: View {
                 NavigationStack { ProfileView() }
             }
         }
+        // Puts meetups that are still waiting into the Review queue after a restart.
+        .onAppear { MeetupStore.shared.syncWithAdmin() }
     }
 
     private var providerTabs: some View {
