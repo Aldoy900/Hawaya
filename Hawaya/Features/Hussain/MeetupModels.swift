@@ -272,7 +272,7 @@ final class MeetupStore {
                 continue
             }
             switch item.status {
-            case .pending:
+            case .pending, .hidden, .kept:   // hidden and kept are only used for reported reviews
                 break
             case .approved:
                 meetups[index].status = .live
