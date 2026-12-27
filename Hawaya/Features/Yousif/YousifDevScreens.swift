@@ -1,6 +1,6 @@
 //
 //  YousifDevScreens.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 2, updated Sprint 3 and final app
 //
 //  Yousif's buttons in the Developer menu.
 //
@@ -19,6 +19,7 @@ struct YousifDevScreens: View {
         NavigationLink("F1 · Waiting for approval") { ApprovalPendingView() }
         NavigationLink("F1 · Supervisor: vendor requests") { VendorApprovalsView() }
         NavigationLink("F2 · Discover") { DiscoverView() }
+        NavigationLink("F11 · Event calendar") { EventCalendarView() }
         LabeledContent("Firebase", value: AuthService.isFirebaseOn ? "Connected" : "Local mode")
         Button("Sign out (back to log in)", role: .destructive) { session.signOut() }
     }

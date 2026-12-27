@@ -1,6 +1,6 @@
 //
 //  DiscoverView.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3, updated Sprint 4 · Feature F2
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3, updated Sprint 4 and final app · Feature F2
 //
 //  The Discover tab: search, filter chips, activities picked from the user's
 //  interests, and everything else below.
@@ -9,6 +9,7 @@
 //  - the heart button at the top opens the Saved list
 //  - climate-aware order: in Bahrain's hot months indoor activities come
 //    first, in the cooler months outdoor ones do, and a banner says why
+//  Final app: buttons to the event calendar (F11) and Hussain's meetups (F6)
 //
 
 import SwiftUI
@@ -103,6 +104,7 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                shortcuts
                 filterRow
 
                 if results.isEmpty {
@@ -139,6 +141,23 @@ struct DiscoverView: View {
     }
 
     // MARK: Pieces
+
+    /// Opens the event calendar and the community meetups.
+    private var shortcuts: some View {
+        HStack(spacing: 12) {
+            NavigationLink {
+                EventCalendarView()
+            } label: {
+                Label("Calendar", systemImage: "calendar")
+            }
+            NavigationLink {
+                MeetupsView()
+            } label: {
+                Label("Meetups", systemImage: "person.3")
+            }
+        }
+        .buttonStyle(.hawayaSecondary)
+    }
 
     private var filterRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
