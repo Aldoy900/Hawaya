@@ -243,6 +243,30 @@ enum AuthService {
         return nil
     }
 
+    // MARK: Lists kept with the user (hobby log and reviews, F7 and F8)
+
+    /// Saves a list, such as the user's reviews, as one field of "users/{uid}".
+    static func saveList<Item: Encodable>(_ items: [Item], field: String, uid: String) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        guard isFirebaseOn, !uid.isEmpty else { return }
+        let data = try Firestore.Encoder().encode([field: items])
+        try await Firestore.firestore().collection("users").document(uid).setData(data, merge: true)
+        #endif
+    }
+
+    /// Loads a list saved with `saveList`. Empty if nothing was saved yet;
+    /// throws if Firebase can't be reached or isn't set up.
+    static func loadList<Item: Decodable>(_ type: Item.Type, field: String, uid: String) async throws -> [Item] {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn, !uid.isEmpty {
+            let document = try await Firestore.firestore().collection("users").document(uid).getDocument()
+            guard let value = document.data()?[field] else { return [] }
+            return try Firestore.Decoder().decode([String: [Item]].self, from: [field: value])[field] ?? []
+        }
+        #endif
+        throw HawayaAuthError(message: "Firebase is not set up yet.")
+    }
+
     // MARK: Vendors (Firestore)
 
     /// Saves (or re-sends) the business details. The status always goes back to "pending".
