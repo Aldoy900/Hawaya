@@ -159,8 +159,10 @@ final class UserSession {
         } else {
             vendor = nil
         }
-        if role == .provider, !AuthService.isFirebaseOn {
-            isEmailVerified = (try? await AuthService.checkEmailVerified(uid: uid)) ?? false
+        // Checking also saves "verified" on the provider's request, so the admin
+        // sees it even if the provider tapped the link and then logged in again.
+        if role == .provider, let verified = try? await AuthService.checkEmailVerified(uid: uid) {
+            isEmailVerified = verified
         }
         isSignedIn = true
         save()
@@ -221,7 +223,11 @@ final class UserSession {
     /// the verification link.
     func submitVendor(_ details: VendorDetails) async throws {
         try await AuthService.saveVendor(uid: uid, email: email, details: details)
-        if !isEmailVerified { try await AuthService.sendVerificationEmail() }
+        if isEmailVerified {
+            _ = try await AuthService.checkEmailVerified(uid: uid)   // marks the new request as verified
+        } else {
+            try await AuthService.sendVerificationEmail()
+        }
         var saved = details
         saved.status = .pending
         saved.reviewNote = ""
@@ -247,6 +253,8 @@ final class UserSession {
 
     /// Loads the supervisor's latest decision. AppRootView opens Listings once approved.
     func refreshApproval() async {
+        // Still waiting: make sure the admin can see that the email is verified.
+        if vendor?.status == .pending { _ = try? await AuthService.checkEmailVerified(uid: uid) }
         if let latest = await AuthService.loadVendor(uid: uid) {
             vendor = latest
             save()
