@@ -7,6 +7,7 @@
 //  Listings come from the shared sample data.
 //
 //Sprint 4: Approving a listing makes it live in My Listing, and rejecting a listing sends it back to Drafts.
+//Final app: the queue and the admin's decisions are saved on the phone.
 //
 //Only Isa edits this file.
  
@@ -15,7 +16,7 @@ import Observation
 
 // MARK: - Which tab an item belongs to
 
-enum QueueKind: String, CaseIterable, Identifiable {
+enum QueueKind: String, CaseIterable, Identifiable, Codable {
     case listings = "Listings"
     case meetups = "Meetups"
     case reports = "Reports"
@@ -38,7 +39,7 @@ enum QueueKind: String, CaseIterable, Identifiable {
 
 // MARK: - Decision
 
-enum QueueStatus {
+enum QueueStatus: String, Codable {
     case pending
     case approved
     case rejected
@@ -85,16 +86,16 @@ enum QueueStatus {
 
 // MARK: - One line of the checklist, e.g. "CR number added"
 
-struct QueueCheck: Identifiable {
-    let id = UUID()
+struct QueueCheck: Identifiable, Codable {
+    var id = UUID()
     let text: String
     let passed: Bool
 }
 
 // MARK: - One item in the queue
 
-struct QueueItem: Identifiable {
-    let id = UUID()
+struct QueueItem: Identifiable, Codable {
+    var id = UUID()
     let kind: QueueKind
     let title: String
     let submittedBy: String
@@ -159,7 +160,7 @@ extension QueueItem {
     }
 
     // Meetups waiting for approval.
-    private static var meetupSamples: [QueueItem] {
+    fileprivate static var meetupSamples: [QueueItem] {
         [
             QueueItem(kind: .meetups, title: "Friday sunrise run",
                       submittedBy: "Noor Al Khalifa",
@@ -200,9 +201,35 @@ extension QueueItem {
 final class AdminQueueStore {
     static let shared = AdminQueueStore()
 
-    var items: [QueueItem] = QueueItem.samples
+    /// Every change is saved straight away.
+    var items: [QueueItem] = [] {
+        didSet { save() }
+    }
 
-    private init() {}
+    private static let saveKey = "hawaya.isa.adminQueue"
+
+    /// Loads the saved queue, or the samples the first time.
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.saveKey),
+           let saved = try? JSONDecoder().decode([QueueItem].self, from: data) {
+            // Waiting meetups aren't saved, so put the sample one back unless it was decided.
+            items = saved + QueueItem.meetupSamples.filter { sample in
+                !saved.contains { $0.title == sample.title }
+            }
+        } else {
+            items = QueueItem.samples
+        }
+        save()
+    }
+
+    /// Meetups that are still waiting are left out: the meetups feature (F6)
+    /// sends them again when the app opens, so saving them would show them twice.
+    private func save() {
+        let toSave = items.filter { !($0.kind == .meetups && $0.status == .pending) }
+        if let data = try? JSONEncoder().encode(toSave) {
+            UserDefaults.standard.set(data, forKey: Self.saveKey)
+        }
+    }
 
     /// Items of one kind with one status, newest first.
     func items(of kind: QueueKind, status: QueueStatus) -> [QueueItem] {

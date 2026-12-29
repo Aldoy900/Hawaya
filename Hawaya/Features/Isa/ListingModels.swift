@@ -6,6 +6,7 @@
 //  Only Isa edits this file.
 // Sprint 4: a rejected listing keeps the admin's reason, the admin queue can change a listing's status.
 // Final app (Yousif): a listing also stores its business, hobby, area, length and places, so it can be shown in Discover.
+// Final app: listings are saved on the phone, so they are still there after the app is closed.
 //
 
 import SwiftUI
@@ -13,7 +14,7 @@ import Observation
 
 // MARK: - Status
 
-enum ListingStatus: String, CaseIterable, Identifiable {
+enum ListingStatus: String, CaseIterable, Identifiable, Codable {
     case live = "Live"
     case pending = "Pending"
     case drafts = "Drafts"
@@ -24,7 +25,7 @@ enum ListingStatus: String, CaseIterable, Identifiable {
 
 // MARK: - Listing
 
-struct Listing: Identifiable {
+struct Listing: Identifiable, Codable {
     let id: UUID
     var title: String
     var price: Double          // BD per person
@@ -33,7 +34,7 @@ struct Listing: Identifiable {
     var bookingsThisWeek: Int
     var rating: Double?
     var reviewCount: Int
-    var tint: Color
+    var colorHex: String       // the card's colour, saved as text like "DDCAAD"
     var rejectionReason: String?   // set when an admin sends a listing back to Drafts
     // Shown to explorers once the listing is live
     var provider: String
@@ -53,7 +54,7 @@ struct Listing: Identifiable {
          bookingsThisWeek: Int = 0,
          rating: Double? = nil,
          reviewCount: Int = 0,
-         tint: Color = Color(hex: 0xDDCAAD),
+         colorHex: String = "DDCAAD",
          rejectionReason: String? = nil,
          provider: String = Listing.sampleProvider,
          hobby: String = "Pottery",
@@ -71,7 +72,7 @@ struct Listing: Identifiable {
         self.bookingsThisWeek = bookingsThisWeek
         self.rating = rating
         self.reviewCount = reviewCount
-        self.tint = tint
+        self.colorHex = colorHex
         self.rejectionReason = rejectionReason
         self.provider = provider
         self.hobby = hobby
@@ -82,6 +83,8 @@ struct Listing: Identifiable {
         self.isIndoor = isIndoor
         self.isBeginnerFriendly = isBeginnerFriendly
     }
+
+    var tint: Color { Color(hex: colorHex) }
 
     /// "BD 12" or "BD 7.5"
     var priceText: String {
@@ -130,7 +133,7 @@ extension Listing {
                                 slots: activity.slots.map(\.start).sorted(),
                                 status: .live, bookingsThisWeek: booked,
                                 rating: activity.rating, reviewCount: activity.reviewCount,
-                                tint: Color(hex: activity.colorHex)))
+                                colorHex: activity.colorHex))
         }
 
         // Sample Activities
@@ -138,7 +141,6 @@ extension Listing {
             Listing(title: "Family Pottery Morning", price: 20,
                     slots: [slot(4, 9), slot(6, 9)],
                     status: .live, bookingsThisWeek: 7, rating: 4.9, reviewCount: 41,
-                    tint: Color(hex: 0xDDCAAD),
                     about: "Make a small bowl or animal together. Best for parents with children aged 5 and up."),
             Listing(title: "Wheel Throwing, Level 2", price: 18,
                     slots: [slot(2, 18), slot(4, 18), slot(6, 18)],
@@ -163,9 +165,41 @@ extension Listing {
 final class ListingStore {
     static let shared = ListingStore()
 
-    var listings: [Listing] = Listing.samples
+    /// Every change is saved straight away.
+    var listings: [Listing] = [] {
+        didSet { save() }
+    }
 
-    private init() {}
+    private static let saveKey = "hawaya.isa.listings"
+
+    /// Loads the saved listings, or the samples the first time.
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.saveKey),
+           let saved = try? JSONDecoder().decode([Listing].self, from: data) {
+            listings = Self.withNewDates(saved)
+        } else {
+            listings = Listing.samples
+        }
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(listings) {
+            UserDefaults.standard.set(data, forKey: Self.saveKey)
+        }
+    }
+
+    /// Sample listings whose dates have all passed get new ones, so the demo
+    /// always has sessions to book. A provider's own listings aren't changed.
+    private static func withNewDates(_ saved: [Listing]) -> [Listing] {
+        var list = saved
+        for sample in Listing.samples {
+            guard let index = list.firstIndex(where: { $0.title == sample.title && $0.provider == sample.provider }),
+                  list[index].slots.allSatisfy({ $0 < .now }) else { continue }
+            list[index].slots = sample.slots
+        }
+        return list
+    }
 
     func listings(with status: ListingStatus) -> [Listing] {
         listings.filter { $0.status == status }
