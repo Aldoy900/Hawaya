@@ -20,7 +20,6 @@ Built with SwiftUI for iOS 26 or later, in Xcode 26.6 or 27. Accounts and profil
 1. Open `Hawaya.xcodeproj` in Xcode and wait for it to download the Firebase packages (first time only).
 2. Pick an iPhone simulator and press Cmd+R. Log in, or tap "Create an account".
 3. For the map, set the simulator's location: Features → Location → Custom Location → 26.2235, 50.5876.
-4. Every member's screens can also be opened from Profile → Developer menu.
 
 ## How the code is organised
 

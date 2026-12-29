@@ -15,7 +15,7 @@ struct ComingSoonView: View {
         ContentUnavailableView(
             title,
             systemImage: "hammer",
-            description: Text("Being built by \(owner). Open it from Profile → Developer menu.")
+            description: Text("Being built by \(owner).")
         )
         .navigationTitle(title)
     }

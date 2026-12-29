@@ -6,6 +6,7 @@
 //  for empty fields. A new listing is saved as Pending. The same form edits
 //  and deletes an existing listing. Also holds the time-slot editor.
 // Sprint 4: new, resubmitted and edited listings are kept in step with the admin queue.
+// Final app (Yousif): session details (length, places, indoor, beginners) and the provider's own business name.
 //
 
 import SwiftUI
@@ -27,6 +28,10 @@ struct ListingFormView: View {
     @State private var title: String
     @State private var priceText: String
     @State private var slots: [Date]
+    @State private var durationHours: Double
+    @State private var maxGroupSize: Int
+    @State private var isIndoor: Bool
+    @State private var isBeginnerFriendly: Bool
     @State private var showErrors = false
     @State private var confirmDelete = false
 
@@ -38,10 +43,18 @@ struct ListingFormView: View {
             _title = State(initialValue: "")
             _priceText = State(initialValue: "")
             _slots = State(initialValue: [])
+            _durationHours = State(initialValue: 2)
+            _maxGroupSize = State(initialValue: 8)
+            _isIndoor = State(initialValue: true)
+            _isBeginnerFriendly = State(initialValue: true)
         case .edit(let listing):
             _title = State(initialValue: listing.title)
             _priceText = State(initialValue: Self.plainText(for: listing.price))
             _slots = State(initialValue: listing.slots)
+            _durationHours = State(initialValue: listing.durationHours)
+            _maxGroupSize = State(initialValue: listing.maxGroupSize)
+            _isIndoor = State(initialValue: listing.isIndoor)
+            _isBeginnerFriendly = State(initialValue: listing.isBeginnerFriendly)
         }
     }
 
@@ -78,6 +91,8 @@ struct ListingFormView: View {
                     TextField("e.g. 12", text: $priceText)
                         .keyboardType(.decimalPad)
                 }
+
+                sessionDetails
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Time slots").font(.headline)
@@ -122,6 +137,21 @@ struct ListingFormView: View {
         }
     }
 
+    /// What explorers see about each session.
+    private var sessionDetails: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Each session").font(.headline)
+            VStack(spacing: 12) {
+                Stepper("Length: \(durationHours.formatted()) h", value: $durationHours, in: 0.5...8, step: 0.5)
+                Stepper("Places: \(maxGroupSize)", value: $maxGroupSize, in: 1...30)
+                Toggle("Indoor", isOn: $isIndoor)
+                Toggle("Good for beginners", isOn: $isBeginnerFriendly)
+            }
+            .tint(Color.hawayaTeal)
+            .hawayaCard()
+        }
+    }
+
     private var navigationTitle: String {
         if case .add = mode { return "New listing" }
         return "Edit listing"
@@ -145,7 +175,15 @@ struct ListingFormView: View {
 
         switch mode {
         case .add:
-            let listing = Listing(title: cleanTitle, price: price, slots: slots.sorted(), status: .pending)
+            // The business, hobby and area come from the details the admin approved.
+            let vendor = UserSession.shared.vendor
+            let listing = Listing(title: cleanTitle, price: price, slots: slots.sorted(), status: .pending,
+                                  provider: store.businessName,
+                                  hobby: vendor?.category ?? "Pottery",
+                                  governorate: vendor?.governorate ?? "Capital",
+                                  about: vendor?.about ?? "",
+                                  durationHours: durationHours, maxGroupSize: maxGroupSize,
+                                  isIndoor: isIndoor, isBeginnerFriendly: isBeginnerFriendly)
             store.add(listing)
             AdminQueueStore.shared.submit(listing)   // it now waits in the admin's queue
         case .edit(let original):
@@ -154,6 +192,10 @@ struct ListingFormView: View {
             updated.title = cleanTitle
             updated.price = price
             updated.slots = slots.sorted()
+            updated.durationHours = durationHours
+            updated.maxGroupSize = maxGroupSize
+            updated.isIndoor = isIndoor
+            updated.isBeginnerFriendly = isBeginnerFriendly
             if updated.status == .drafts {
                 // Saving a draft (or a rejected listing) sends it for approval.
                 updated.status = .pending

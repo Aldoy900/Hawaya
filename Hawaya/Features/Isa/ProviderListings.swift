@@ -2,6 +2,7 @@
 //  ProviderListings.swift
 //  Hawaya · Owner: Isa Althawadi (202300386)//
 //  Sprint 1: Layout of the "My Listings" Screen with Live, Pending and Drafts Tabs.
+//  Final app (Yousif): shows the signed-in provider's business name and listings, and real dates in the Today card.
 //
 
 import SwiftUI
@@ -36,7 +37,7 @@ struct ProviderListings: View {
                 header
                 TodayCard()
                 tabs
-                let shown = store.listings(with: selected)
+                let shown = store.myListings(with: selected)
                 if shown.isEmpty {
                     Text("No \(selected.rawValue.lowercased()) listings yet")
                         .font(.subheadline)
@@ -58,7 +59,7 @@ struct ProviderListings: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("CLAY HOUSE STUDIO")
+                Text(store.businessName.uppercased())
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.stone)
                 Text("My Listings")
@@ -84,7 +85,7 @@ struct ProviderListings: View {
     private var tabs: some View {
         HStack(spacing: 0) {
             ForEach(ListingStatus.allCases) { status in
-                let count = store.listings(with: status).count
+                let count = store.myListings(with: status).count
                 Button {
                     withAnimation(.snappy) { selected = status }
                 } label: {
@@ -111,36 +112,58 @@ struct ProviderListings: View {
 
 // MARK: - Today card
 
+/// Today's date, and the provider's real sessions from their live listings.
 struct TodayCard: View {
+    @State private var store = ListingStore.shared
+
+    private var live: [Listing] { store.myListings(with: .live) }
+
+    private var sessionsToday: Int {
+        live.flatMap(\.slots).filter { Calendar.current.isDateInToday($0) }.count
+    }
+
+    /// The soonest session that hasn't started yet, and its listing.
+    private var next: (listing: Listing, start: Date)? {
+        live
+            .flatMap { listing in listing.slots.map { (listing: listing, start: $0) } }
+            .filter { $0.start > .now }
+            .min { $0.start < $1.start }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("Today").font(.headline)
                 Spacer()
-                Text("Thu 22 Oct")
+                Text(Date.now, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
                     .font(.footnote)
                     .opacity(0.8)
             }
 
             HStack {
-                stat("2", "sessions")
-                stat("11", "people booked")
+                stat("\(sessionsToday)", sessionsToday == 1 ? "session today" : "sessions today")
+                stat("\(live.count)", live.count == 1 ? "live listing" : "live listings")
             }
 
-            Button {
-                // TODO: open the next session
-            } label: {
-                HStack {
-                    Text("Next: 16:00 Intro to Pottery · 6 people")
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer()
-                    Image(systemName: "chevron.right")
+            if let next {
+                NavigationLink {
+                    ManageSlotsView(listing: next.listing)
+                } label: {
+                    HStack {
+                        Text("Next: \(next.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) \(next.listing.title)")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(.white.opacity(0.12), in: Capsule())
                 }
-                .font(.subheadline)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(.white.opacity(0.12), in: Capsule())
+                .buttonStyle(.plain)
+            } else {
+                Text("No upcoming sessions").font(.subheadline).opacity(0.8)
             }
         }
         .foregroundStyle(.white)

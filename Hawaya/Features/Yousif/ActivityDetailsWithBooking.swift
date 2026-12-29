@@ -1,10 +1,10 @@
 //
 //  ActivityDetailsWithBooking.swift
-//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 4 · Feature F2 (linking)
+//  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 4, simplified in the final app · Feature F2 (linking)
 //
-//  Opens Ali's Activity details (F4) with a "Book now" button at the bottom
-//  that goes to Hussain's booking screen (F5). Used by Discover and by the
-//  Saved list, so both open an activity the same way.
+//  Opens Ali's Activity details (F4) from screens that don't know where the
+//  user is: Discover, Saved, the calendar and My Log. The Book now button is
+//  part of Ali's screen, so it is the same from the map too.
 //
 
 import SwiftUI
@@ -22,16 +22,5 @@ struct ActivityDetailsWithBooking: View {
 
     var body: some View {
         ActivityDetailsView(activity: activity, distance: distance)
-            .safeAreaInset(edge: .bottom) {
-                NavigationLink {
-                    BookingView(activity: activity)
-                } label: {
-                    Text("Book now · \(activity.priceText)")
-                }
-                .buttonStyle(.hawayaPrimary)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
-                .background(.bar)
-            }
     }
 }

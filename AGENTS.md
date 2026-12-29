@@ -15,7 +15,7 @@ Read `README.md` (team, features, folders) and `FIREBASE.md` (Firebase setup and
 | Isa Althawadi | `Hawaya/Features/Isa` | F9 Provider listings, F10 Admin |
 
 - **Only edit the folder of the person you're working for.** `Hawaya/App` and `Hawaya/Shared` belong to Yousif. If another member needs a change there, say so instead of making it.
-- **Add your screens to the Developer menu** through your own `<Name>DevScreens.swift`.
+- **There is no Developer menu any more.** Every screen is reached from the tabs in `Hawaya/App/RootTabView.swift`.
 
 ## Firebase rules
 

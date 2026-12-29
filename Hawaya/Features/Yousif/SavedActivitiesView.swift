@@ -16,7 +16,7 @@ struct SavedActivitiesView: View {
     /// Saved activities, in the order they were saved.
     private var saved: [Activity] {
         session.savedTitles.compactMap { title in
-            SampleData.activities.first { $0.title == title }
+            ActivityCatalog.shared.all.first { $0.title == title }
         }
     }
 

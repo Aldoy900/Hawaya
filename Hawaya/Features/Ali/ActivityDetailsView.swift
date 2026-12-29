@@ -2,8 +2,10 @@
 //  ActivityDetailsView.swift
 //  Hawaya – Sprint 3/4 (F4 Activity details)
 //
-//  Details for any sample activity: info, rating, save heart and reviews.
+//  Details for any activity: info, rating, save heart, reviews, directions and Book now.
 //  Opened from the card that appears when a pin is tapped on the map.
+//  Final app (Yousif): the heart uses the Saved list (F2), reviews come from
+//  Abdulla's F8, and Book now is on this screen, so it works from the map too.
 //  Requires iOS 17+.
 //
 
@@ -11,9 +13,9 @@ import SwiftUI
 import MapKit
 import CoreLocation
 
-/// Sample reviews for this screen. Swap for the team's shared reviews once they exist.
+/// One review shown on this screen.
 private struct DetailReview: Identifiable {
-    let id = UUID()
+    let id: String
     let name: String
     let stars: Int
     let text: String
@@ -23,13 +25,24 @@ struct ActivityDetailsView: View {
     let activity: Activity
     let distance: CLLocationDistance
 
-    @State private var isSaved = false
+    @Environment(ReviewStore.self) private var reviewStore
+    @State private var session = UserSession.shared
 
-    private let reviews: [DetailReview] = [
-        DetailReview(name: "Maryam", stars: 5, text: "Friendly host and a great first session. I would book again."),
-        DetailReview(name: "Khalid", stars: 4, text: "Well organised, and good for beginners."),
-        DetailReview(name: "Noor", stars: 5, text: "Loved it. Small group, so everyone got attention.")
-    ]
+    private var isSaved: Bool { session.isSaved(activity) }
+
+    /// A provider's listing has no exact place, so it has no distance or directions.
+    private var hasExactPlace: Bool { !ActivityCatalog.shared.isListing(activity) }
+
+    /// The user's own reviews of this activity first, then other explorers'.
+    private var reviews: [DetailReview] {
+        let mine = reviewStore.reviews.filter { $0.activityTitle == activity.title }.map {
+            DetailReview(id: $0.id.uuidString, name: $0.authorName, stars: $0.stars, text: $0.text)
+        }
+        let others = CommunityReview.samples.filter { $0.activityTitle == activity.title }.map {
+            DetailReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text)
+        }
+        return mine + others
+    }
 
     var body: some View {
         ScrollView {
@@ -53,7 +66,7 @@ struct ActivityDetailsView: View {
                 .accessibilityLabel("Share")
 
                 Button {
-                    withAnimation(.spring(duration: 0.25)) { isSaved.toggle() }
+                    withAnimation(.spring(duration: 0.25)) { session.toggleSaved(activity) }
                 } label: {
                     Image(systemName: isSaved ? "heart.fill" : "heart")
                         .foregroundStyle(isSaved ? Color.red : Color.hawayaTeal)
@@ -62,17 +75,19 @@ struct ActivityDetailsView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button(action: openDirections) {
-                Label("Get directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.hawayaTeal, in: Capsule())
-                    .foregroundStyle(.white)
+            HStack(spacing: 12) {
+                if hasExactPlace {
+                    Button("Directions", action: openDirections)
+                        .buttonStyle(.hawayaSecondary)
+                }
+                NavigationLink("Book now") {
+                    BookingView(activity: activity)
+                }
+                .buttonStyle(.hawayaPrimary)
+                .disabled(activity.nextOpenSlot == nil)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 72)        // keeps the button above the tab bar
+            .padding(.vertical, 8)
             .background(.ultraThinMaterial)
         }
     }
@@ -109,17 +124,22 @@ struct ActivityDetailsView: View {
                 Text("by \(activity.provider)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("\(activity.mapArea) · \(LocationManager.format(distance))")
+                Text(hasExactPlace ? "\(activity.mapArea) · \(LocationManager.format(distance))" : activity.mapArea)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                HStack(spacing: 8) {
-                    stars(activity.mapRating)
-                    Text(String(format: "%.1f", activity.mapRating))
+                if activity.reviewCount == 0 {
+                    Text("New on Hawaya")
                         .font(.subheadline.weight(.semibold))
-                    Text("(\(activity.reviewCount) reviews)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 8) {
+                        stars(activity.mapRating)
+                        Text(String(format: "%.1f", activity.mapRating))
+                            .font(.subheadline.weight(.semibold))
+                        Text("(\(activity.reviewCount) reviews)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Text(activity.mapPrice + " per person")
@@ -207,7 +227,12 @@ struct ActivityDetailsView: View {
 
     private var reviewsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Reviews").font(.headline)
+            Text("Latest reviews").font(.headline)
+            if reviews.isEmpty {
+                Text("No written reviews yet. Check in to a booking to write the first one.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             ForEach(reviews) { review in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -215,9 +240,11 @@ struct ActivityDetailsView: View {
                         Spacer()
                         stars(Double(review.stars))
                     }
-                    Text(review.text)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !review.text.isEmpty {
+                        Text(review.text)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -233,4 +260,6 @@ struct ActivityDetailsView: View {
             ActivityDetailsView(activity: first, distance: 1800)
         }
     }
+    .environment(ReviewStore())
+    .environment(BookingStore())
 }

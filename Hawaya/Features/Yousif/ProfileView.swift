@@ -4,7 +4,6 @@
 //
 //  The Profile tab: the user's details, their interests (editable), their
 //  reviews (Abdulla's screen), account settings and sign out.
-//  The Developer menu is still here for testing.
 //  Sprint 3: Providers see their business details and approval status.
 //  Sprint 4: Saved activities, and an Account section with change password
 //  and delete account. The demo-only "Switch role" picker is removed: a
@@ -83,7 +82,6 @@ struct ProfileView: View {
             }
 
             Section {
-                NavigationLink("Developer menu") { DeveloperMenuView() }
                 Button("Sign out", role: .destructive) { askSignOut = true }
             }
         }
