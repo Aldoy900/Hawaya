@@ -44,6 +44,8 @@ struct Booking: Identifiable, Hashable, Codable {
     // Sprint 4: empty until it happens. Bookings saved in Sprint 3 still load.
     var checkedInAt: Date?
     var cancelledAt: Date?
+    // Final app: the provider's reason, if they cancelled the session (F9).
+    var providerReason: String?
 
     /// Changing and cancelling close this long before the start.
     static let changeHours = 24
@@ -249,6 +251,27 @@ final class BookingStore {
         bookings[index].checkedInAt = .now
         save()
         shareWithProvider(bookings[index])
+    }
+
+    // MARK: - Sessions cancelled by the provider (F9)
+
+    /// Asks Firebase if a provider cancelled a session the user booked, and
+    /// cancels it here too. Returns a message for each one, to show the user.
+    func loadProviderCancellations() async -> [String] {
+        let uid = UserSession.shared.uid
+        guard let online = try? await AuthService.bookings(ofUser: uid),
+              uid == UserSession.shared.uid else { return [] }
+        var messages: [String] = []
+        for record in online {
+            guard let reason = record.cancelReason,
+                  let index = bookings.firstIndex(where: { $0.id.uuidString == record.id }),
+                  bookings[index].cancelledAt == nil else { continue }
+            bookings[index].cancelledAt = .now
+            bookings[index].providerReason = reason
+            messages.append("\(record.provider) cancelled \(record.activityTitle) on \(record.start.formatted(date: .abbreviated, time: .shortened)): \(reason). \(bookings[index].totalText) was refunded.")
+        }
+        if !messages.isEmpty { save() }
+        return messages
     }
 
     // MARK: - Showing the provider who booked (F9)

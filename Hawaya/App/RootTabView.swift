@@ -21,6 +21,9 @@ struct RootTabView: View {
     @State private var bookingStore = BookingStore()
     @State private var reviewStore = ReviewStore()
     @State private var hobbyLog = HobbyLog()
+    @Environment(\.scenePhase) private var scenePhase
+    /// Shown when a provider cancelled a session the user booked (F9).
+    @State private var cancelledMessage: String?
 
     var body: some View {
         Group {
@@ -34,6 +37,22 @@ struct RootTabView: View {
         .environment(bookingStore)
         .environment(reviewStore)
         .environment(hobbyLog)
+        // Each time the app opens, check the bookings of explorers and hosts.
+        .onChange(of: scenePhase, initial: true) {
+            guard scenePhase == .active, session.role == .explorer || session.role == .host else { return }
+            Task {
+                let messages = await bookingStore.loadProviderCancellations()
+                if !messages.isEmpty { cancelledMessage = messages.joined(separator: "\n\n") }
+            }
+        }
+        .alert("Session cancelled", isPresented: Binding(
+            get: { cancelledMessage != nil },
+            set: { if !$0 { cancelledMessage = nil } }
+        )) {
+            Button("OK") { }
+        } message: {
+            Text(cancelledMessage ?? "")
+        }
     }
 
     private var explorerTabs: some View {
@@ -94,6 +113,9 @@ struct RootTabView: View {
             }
             Tab("Users", systemImage: "person.2") {
                 NavigationStack { AdminUsersView() }
+            }
+            Tab("Stats", systemImage: "chart.bar") {
+                NavigationStack { AdminStatsView() }
             }
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack { ProfileView() }

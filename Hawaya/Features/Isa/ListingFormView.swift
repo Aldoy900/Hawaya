@@ -60,6 +60,12 @@ struct ListingFormView: View {
 
     // MARK: Checks
 
+    /// The listing being changed, or nil for a new one.
+    private var editedListing: Listing? {
+        if case .edit(let listing) = mode { return listing }
+        return nil
+    }
+
     private var titleError: String? {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Enter a title" : nil
     }
@@ -96,7 +102,7 @@ struct ListingFormView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Time slots").font(.headline)
-                    SlotsEditor(slots: $slots)
+                    SlotsEditor(slots: $slots, listing: editedListing)
                     if showErrors, let slotsError {
                         FormError(text: slotsError)
                     }
@@ -274,7 +280,12 @@ private struct FormError: View {
 
 struct SlotsEditor: View {
     @Binding var slots: [Date]
+    /// The saved listing, or nil for a new one that nobody could have booked.
+    var listing: Listing? = nil
     @State private var newSlot = SlotsEditor.defaultSlot()
+    /// How many people booked each time. These can't just be removed: the
+    /// provider cancels them in Who booked, so the people are told.
+    @State private var peopleBooked: [Date: Int] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -291,21 +302,44 @@ struct SlotsEditor: View {
                     Text(slot.formatted(date: .abbreviated, time: .shortened))
                         .font(.subheadline)
                     Spacer()
-                    Button {
-                        slots.removeAll { $0 == slot }
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(Color.hawayaError)
-                            .frame(width: 44, height: 44)
+                    if let people = peopleBooked[slot] {
+                        Text("\(people) booked")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.hawayaTeal)
+                            .padding(.trailing, 16)
+                    } else {
+                        Button {
+                            slots.removeAll { $0 == slot }
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(Color.hawayaError)
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Remove slot \(slot.formatted(date: .abbreviated, time: .shortened))")
                     }
-                    .accessibilityLabel("Remove slot \(slot.formatted(date: .abbreviated, time: .shortened))")
                 }
                 .padding(.leading, 16)
                 .frame(minHeight: 48)
                 .background(Color.white, in: Capsule())
             }
+            if !peopleBooked.isEmpty {
+                Text("To cancel a time people booked, open Who booked on the listing.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.stone)
+            }
         }
+        .task { await loadBookings() }
+    }
+
+    private func loadBookings() async {
+        guard let listing,
+              let found = try? await AuthService.bookings(forProvider: listing.provider) else { return }
+        var people: [Date: Int] = [:]
+        for booking in found where booking.activityTitle == listing.title && booking.status != .cancelled {
+            people[booking.start, default: 0] += booking.people
+        }
+        peopleBooked = people
     }
 
     private func addSlot() {
@@ -343,7 +377,7 @@ struct ManageSlotsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(listing.title).font(.title2.bold())
 
-                SlotsEditor(slots: $slots)
+                SlotsEditor(slots: $slots, listing: listing)
 
                 if showError && slots.isEmpty {
                     FormError(text: "Add at least one time slot")

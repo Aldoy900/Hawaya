@@ -66,6 +66,8 @@ struct BookingRecord: Identifiable, Codable {
     let start: Date
     let people: Int
     let status: Status
+    /// Set only when the provider cancelled the session, so the explorer can be told.
+    var cancelReason: String? = nil
 }
 
 /// One provider waiting for (or already given) a supervisor's decision.
@@ -349,30 +351,55 @@ enum AuthService {
 
     /// For a provider: every booking of their activities.
     static func bookings(forProvider provider: String) async throws -> [BookingRecord] {
+        try await findBookings(where: "provider", is: provider) { $0.provider == provider }
+    }
+
+    /// For an explorer: the online copies of their own bookings.
+    static func bookings(ofUser uid: String) async throws -> [BookingRecord] {
+        try await findBookings(where: "uid", is: uid) { $0.uid == uid }
+    }
+
+    /// For the admin's Stats tab: every booking in the app.
+    static func allBookings() async throws -> [BookingRecord] {
+        try await findBookings(where: nil, is: "") { _ in true }
+    }
+
+    /// For a provider: cancels someone's booking because the session is off.
+    static func cancelAsProvider(_ booking: BookingRecord, reason: String) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            let data: [String: Any] = ["status": BookingRecord.Status.cancelled.rawValue, "cancelReason": reason]
+            do {
+                try await Firestore.firestore().collection("bookings").document(booking.id).updateData(data)
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        LocalStore.save(BookingRecord(id: booking.id, uid: booking.uid, userName: booking.userName,
+                                      activityTitle: booking.activityTitle, provider: booking.provider,
+                                      start: booking.start, people: booking.people,
+                                      status: .cancelled, cancelReason: reason))
+    }
+
+    /// Bookings where one field has this value, or all of them if `field` is nil.
+    /// `matches` does the same check in local mode.
+    private static func findBookings(where field: String?, is value: String,
+                                     matches: (BookingRecord) -> Bool) async throws -> [BookingRecord] {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
             do {
-                let snapshot = try await Firestore.firestore().collection("bookings")
-                    .whereField("provider", isEqualTo: provider)
-                    .getDocuments()
-                return snapshot.documents.compactMap { document in
-                    let data = document.data()
-                    guard let start = (data["start"] as? Timestamp)?.dateValue() else { return nil }
-                    return BookingRecord(id: document.documentID,
-                                         uid: data["uid"] as? String ?? "",
-                                         userName: data["userName"] as? String ?? "Explorer",
-                                         activityTitle: data["activityTitle"] as? String ?? "",
-                                         provider: provider,
-                                         start: start,
-                                         people: data["people"] as? Int ?? 1,
-                                         status: BookingRecord.Status(rawValue: data["status"] as? String ?? "") ?? .booked)
-                }
+                var query: Query = Firestore.firestore().collection("bookings")
+                if let field { query = query.whereField(field, isEqualTo: value) }
+                let snapshot = try await query.getDocuments()
+                return snapshot.documents.compactMap { bookingRecord(id: $0.documentID, from: $0.data()) }
             } catch {
                 throw friendly(error)
             }
         }
         #endif
-        return LocalStore.bookings.values.filter { $0.provider == provider }
+        return LocalStore.bookings.values.filter(matches)
     }
 
     // MARK: Lists kept with the user (hobby log and reviews, F7 and F8)
@@ -521,6 +548,19 @@ enum AuthService {
     #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
     private static func account(from user: User) -> AuthAccount {
         AuthAccount(uid: user.uid, email: user.email ?? "", isEmailVerified: user.isEmailVerified)
+    }
+
+    private static func bookingRecord(id: String, from data: [String: Any]) -> BookingRecord? {
+        guard let start = (data["start"] as? Timestamp)?.dateValue() else { return nil }
+        return BookingRecord(id: id,
+                             uid: data["uid"] as? String ?? "",
+                             userName: data["userName"] as? String ?? "Explorer",
+                             activityTitle: data["activityTitle"] as? String ?? "",
+                             provider: data["provider"] as? String ?? "",
+                             start: start,
+                             people: data["people"] as? Int ?? 1,
+                             status: BookingRecord.Status(rawValue: data["status"] as? String ?? "") ?? .booked,
+                             cancelReason: data["cancelReason"] as? String)
     }
 
     /// Turns Firebase's error codes into short messages a user understands.
