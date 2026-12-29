@@ -6,20 +6,13 @@
 //  Opened from the card that appears when a pin is tapped on the map.
 //  Final app (Yousif): the heart uses the Saved list (F2), reviews come from
 //  Abdulla's F8, and Book now is on this screen, so it works from the map too.
+//  The provider's name opens their page, and See all opens the full reviews list.
 //  Requires iOS 17+.
 //
 
 import SwiftUI
 import MapKit
 import CoreLocation
-
-/// One review shown on this screen.
-private struct DetailReview: Identifiable {
-    let id: String
-    let name: String
-    let stars: Int
-    let text: String
-}
 
 struct ActivityDetailsView: View {
     let activity: Activity
@@ -33,16 +26,7 @@ struct ActivityDetailsView: View {
     /// A provider's listing has no exact place, so it has no distance or directions.
     private var hasExactPlace: Bool { !ActivityCatalog.shared.isListing(activity) }
 
-    /// The user's own reviews of this activity first, then other explorers'.
-    private var reviews: [DetailReview] {
-        let mine = reviewStore.reviews.filter { $0.activityTitle == activity.title }.map {
-            DetailReview(id: $0.id.uuidString, name: $0.authorName, stars: $0.stars, text: $0.text)
-        }
-        let others = CommunityReview.samples.filter { $0.activityTitle == activity.title }.map {
-            DetailReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text)
-        }
-        return mine + others
-    }
+    private var reviews: [ActivityReview] { ActivityReview.all(for: activity, in: reviewStore) }
 
     var body: some View {
         ScrollView {
@@ -55,6 +39,7 @@ struct ActivityDetailsView: View {
             }
             .padding(16)
         }
+        .background(Color.hawayaBackground)
         .navigationTitle(activity.mapTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -121,9 +106,18 @@ struct ActivityDetailsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(activity.mapTitle)
                     .font(.title2.weight(.bold))
-                Text("by \(activity.provider)")
+                NavigationLink {
+                    ProviderPageView(providerName: activity.provider)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("by \(activity.provider)")
+                        Image(systemName: "checkmark.seal.fill")
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hawayaTeal)
+                }
+                .accessibilityLabel("\(activity.provider), verified provider")
                 Text(hasExactPlace ? "\(activity.mapArea) · \(LocationManager.format(distance))" : activity.mapArea)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -136,7 +130,7 @@ struct ActivityDetailsView: View {
                         stars(activity.mapRating)
                         Text(String(format: "%.1f", activity.mapRating))
                             .font(.subheadline.weight(.semibold))
-                        Text("(\(activity.reviewCount) reviews)")
+                        Text("(\(activity.reviewCount) ratings)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -227,29 +221,24 @@ struct ActivityDetailsView: View {
 
     private var reviewsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Latest reviews").font(.headline)
+            HStack {
+                Text("Latest reviews").font(.headline)
+                Spacer()
+                if !reviews.isEmpty {
+                    NavigationLink("See all (\(reviews.count))") {
+                        ActivityReviewsView(activity: activity)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.hawayaTeal)
+                }
+            }
             if reviews.isEmpty {
                 Text("No written reviews yet. Check in to a booking to write the first one.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            ForEach(reviews) { review in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(review.name).font(.subheadline.weight(.semibold))
-                        Spacer()
-                        stars(Double(review.stars))
-                    }
-                    if !review.text.isEmpty {
-                        Text(review.text)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-            }
+            // Only the newest two here. See all opens the rest.
+            ForEach(reviews.prefix(2)) { ActivityReviewRow(review: $0) }
         }
     }
 }
