@@ -18,7 +18,8 @@
 //  Sprint 4: activities come from bookings the user checked in to (Hussain's
 //  F5), so they are verified. A past activity can still be added by hand, but
 //  it is only a memory: it gives no XP and doesn't count for badges.
-//  Final app: each account has its own log, which starts empty.
+//  Final app: each account has its own log, which starts empty. It is saved on
+//  the phone and in Firebase (through Yousif's AuthService).
 //
 
 import Foundation
@@ -175,17 +176,39 @@ final class HobbyLog {
     /// Newest first.
     private(set) var entries: [LogEntry] = []
 
-    /// Where the log is saved on the phone: one log per account.
-    private var saveKey: String {
-        let uid = UserSession.shared.uid
-        return "hawaya.abdulla.hobbyLog." + (uid.isEmpty ? "guest" : uid)
-    }
+    /// The account this log belongs to.
+    private let uid = UserSession.shared.uid
+    /// True once the log in Firebase has been read. Nothing is uploaded before
+    /// that, so an empty phone can't replace the saved log.
+    private var isSynced = false
 
-    /// Loads the signed-in user's saved log.
+    /// Where the log is saved on the phone: one log per account.
+    private var saveKey: String { "hawaya.abdulla.hobbyLog." + (uid.isEmpty ? "guest" : uid) }
+
+    /// Loads the copy on the phone. My Log then asks for the one in Firebase.
     init() {
         if let data = UserDefaults.standard.data(forKey: saveKey),
            let saved = try? JSONDecoder().decode([LogEntry].self, from: data) {
             entries = saved
+        }
+    }
+
+    /// Adds the activities in Firebase that aren't on this phone yet, then
+    /// saves the full log in both places. With no internet, the phone copy is
+    /// used and this runs again the next time My Log opens.
+    func loadFromFirebase() async {
+        guard !isSynced, let online = try? await AuthService.loadList(LogEntry.self, field: "hobbyLog", uid: uid) else { return }
+        for entry in online where !isLogged(entry) {
+            entries.append(entry)
+        }
+        isSynced = true
+        sortAndSave()
+    }
+
+    /// Whether this entry, or the same booking, is already in the log.
+    private func isLogged(_ entry: LogEntry) -> Bool {
+        entries.contains {
+            $0.id == entry.id || ($0.bookingReference != nil && $0.bookingReference == entry.bookingReference)
         }
     }
 
@@ -430,6 +453,9 @@ final class HobbyLog {
         if let data = try? JSONEncoder().encode(entries) {
             UserDefaults.standard.set(data, forKey: saveKey)
         }
+        guard isSynced else { return }
+        let latest = entries
+        Task { try? await AuthService.saveList(latest, field: "hobbyLog", uid: uid) }
     }
 
     // MARK: Sharing

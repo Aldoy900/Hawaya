@@ -66,6 +66,7 @@ struct MyReviewsView: View {
         }
         .background(Color.hawayaBackground)
         .navigationTitle("My reviews")
+        .task { await store.loadFromFirebase() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { CommunityReviewsView() } label: {

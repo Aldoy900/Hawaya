@@ -8,7 +8,8 @@
 //  survive closing the app, reviews can be edited, and the store works out
 //  the average rating for the summary on My reviews.
 //  Final app: each account has its own reviews, shown under the user's real
-//  name. A new account starts with none.
+//  name. A new account starts with none. They are saved on the phone and in
+//  Firebase (through Yousif's AuthService).
 //
 
 import Foundation
@@ -64,22 +65,44 @@ enum ReviewOptions {
 }
 
 /// Keeps the user's reviews and saves them on the phone (in UserDefaults,
-/// as JSON), so they are still there after the app is closed.
+/// as JSON) and in Firebase, so they follow the account to any phone.
 @Observable
 final class ReviewStore {
     private(set) var reviews: [Review] = []
 
+    /// The account these reviews belong to.
+    private let uid = UserSession.shared.uid
+    /// True once the reviews in Firebase have been read.
+    private var isSynced = false
+
     /// Where the reviews are saved on the phone: one list per account.
-    private var saveKey: String {
-        let uid = UserSession.shared.uid
-        return "hawaya.abdulla.myReviews." + (uid.isEmpty ? "guest" : uid)
+    private var saveKey: String { "hawaya.abdulla.myReviews." + (uid.isEmpty ? "guest" : uid) }
+
+    /// Remembers that the phone has changes Firebase doesn't have yet, for
+    /// example a review written with no internet.
+    private var needsUpload: Bool {
+        get { UserDefaults.standard.bool(forKey: saveKey + ".needsUpload") }
+        set { UserDefaults.standard.set(newValue, forKey: saveKey + ".needsUpload") }
     }
 
-    /// Loads the signed-in user's saved reviews.
+    /// Loads the copy on the phone. My reviews then asks for the one in Firebase.
     init() {
         if let data = UserDefaults.standard.data(forKey: saveKey),
            let saved = try? JSONDecoder().decode([Review].self, from: data) {
             reviews = saved
+        }
+    }
+
+    /// Firebase has the latest reviews, unless it has none or this phone has
+    /// changes that were never uploaded. Then the phone's are uploaded instead.
+    func loadFromFirebase() async {
+        guard !isSynced, let online = try? await AuthService.loadList(Review.self, field: "reviews", uid: uid) else { return }
+        isSynced = true
+        if needsUpload || online.isEmpty {
+            upload()
+        } else {
+            reviews = online
+            saveOnPhone()
         }
     }
 
@@ -107,8 +130,23 @@ final class ReviewStore {
         save()
     }
 
-    /// Writes the whole list to the phone as JSON.
+    /// Saves a change on the phone and in Firebase.
     private func save() {
+        saveOnPhone()
+        needsUpload = true
+        if isSynced { upload() }
+    }
+
+    private func upload() {
+        let latest = reviews
+        Task {
+            try await AuthService.saveList(latest, field: "reviews", uid: uid)
+            needsUpload = false
+        }
+    }
+
+    /// Writes the whole list to the phone as JSON.
+    private func saveOnPhone() {
         if let data = try? JSONEncoder().encode(reviews) {
             UserDefaults.standard.set(data, forKey: saveKey)
         }

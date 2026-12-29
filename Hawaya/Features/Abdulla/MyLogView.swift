@@ -68,6 +68,7 @@ struct MyLogView: View {
         }
         // Bookings the user checked in to join the log by themselves.
         .onAppear { milestones = log.addCompleted(bookingStore.completed) }
+        .task { await log.loadFromFirebase() }
         .sheet(item: $selectedBadge) { badge in
             BadgeDetailView(badge: badge)
                 .environment(log)
