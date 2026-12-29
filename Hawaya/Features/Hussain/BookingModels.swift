@@ -72,7 +72,7 @@ struct Booking: Identifiable, Hashable, Codable {
     /// The activity this booking is for. Titles are used because the sample
     /// activities get new ids every time the app starts.
     var activity: Activity? {
-        SampleData.activities.first { $0.title == activityTitle }
+        ActivityCatalog.shared.all.first { $0.title == activityTitle }
     }
 }
 
@@ -168,7 +168,7 @@ final class BookingStore {
     /// How many places are left in a slot right now. When a booking is being
     /// changed, its own places are ignored because they would be given back.
     func placesLeft(in slot: TimeSlot, ignoring changing: Booking? = nil) -> Int {
-        let title = SampleData.activities.first { activity in
+        let title = ActivityCatalog.shared.all.first { activity in
             activity.slots.contains { $0.id == slot.id }
         }?.title
         let mine = bookings
