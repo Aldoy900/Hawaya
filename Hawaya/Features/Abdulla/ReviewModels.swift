@@ -7,6 +7,8 @@
 //  Sprint 2 (week 2 additions): reviews are saved on the phone so they
 //  survive closing the app, reviews can be edited, and the store works out
 //  the average rating for the summary on My reviews.
+//  Final app: each account has its own reviews, shown under the user's real
+//  name. A new account starts with none.
 //
 
 import Foundation
@@ -24,11 +26,21 @@ struct Review: Identifiable, Hashable, Codable {
     /// When the review was last edited, or nil if it never was.
     var editedDate: Date? = nil
 
-    /// The name other users see under the review.
-    var authorName: String { showName ? "Abdulla A." : "Anonymous explorer" }
+    /// The name other users see under the review. The store only holds the
+    /// signed-in user's own reviews, so the name comes from their account.
+    var authorName: String { showName ? ReviewOptions.myName : "Anonymous explorer" }
 }
 
 enum ReviewOptions {
+    /// The signed-in user's first name and the first letter of their last
+    /// name, e.g. "Sara H.".
+    static var myName: String {
+        let words = UserSession.shared.name.split(separator: " ")
+        guard let first = words.first else { return "Explorer" }
+        guard words.count > 1, let initial = words.last?.first else { return String(first) }
+        return "\(first) \(initial)."
+    }
+
     /// Quick tags the user can tap instead of typing.
     static let tags = [
         "Friendly host", "Good value", "Well organised", "Beginner-friendly",
@@ -55,19 +67,19 @@ enum ReviewOptions {
 /// as JSON), so they are still there after the app is closed.
 @Observable
 final class ReviewStore {
-    private(set) var reviews: [Review]
+    private(set) var reviews: [Review] = []
 
-    /// Where the reviews are saved on the phone.
-    private static let saveKey = "hawaya.abdulla.myReviews"
+    /// Where the reviews are saved on the phone: one list per account.
+    private var saveKey: String {
+        let uid = UserSession.shared.uid
+        return "hawaya.abdulla.myReviews." + (uid.isEmpty ? "guest" : uid)
+    }
 
-    /// Loads saved reviews. The first time the app runs there are none saved,
-    /// so it starts with two sample reviews instead.
+    /// Loads the signed-in user's saved reviews.
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.saveKey),
+        if let data = UserDefaults.standard.data(forKey: saveKey),
            let saved = try? JSONDecoder().decode([Review].self, from: data) {
             reviews = saved
-        } else {
-            reviews = Self.samples
         }
     }
 
@@ -98,7 +110,7 @@ final class ReviewStore {
     /// Writes the whole list to the phone as JSON.
     private func save() {
         if let data = try? JSONEncoder().encode(reviews) {
-            UserDefaults.standard.set(data, forKey: Self.saveKey)
+            UserDefaults.standard.set(data, forKey: saveKey)
         }
     }
 
@@ -114,21 +126,4 @@ final class ReviewStore {
     func count(ofStars stars: Int) -> Int {
         reviews.filter { $0.stars == stars }.count
     }
-
-    static let samples: [Review] = [
-        Review(
-            id: UUID(), activityTitle: "Sunset Kayaking", stars: 5,
-            tags: ["Friendly host", "Would do again"],
-            text: "The mangroves at sunset were beautiful and the guide was very patient with beginners.",
-            showName: true,
-            date: Calendar.current.date(byAdding: .day, value: -6, to: .now)!
-        ),
-        Review(
-            id: UUID(), activityTitle: "Indoor Bouldering", stars: 4,
-            tags: ["Good value", "Too crowded"],
-            text: "",
-            showName: false,
-            date: Calendar.current.date(byAdding: .day, value: -15, to: .now)!
-        )
-    ]
 }
