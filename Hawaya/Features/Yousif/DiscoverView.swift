@@ -124,6 +124,7 @@ struct DiscoverView: View {
         }
         .background(Color.hawayaBackground)
         .navigationTitle("Discover")
+        .refreshable { await SharedData.refresh() }
         .searchable(text: $searchText, prompt: "Search activities, places, hosts")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

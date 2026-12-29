@@ -60,5 +60,45 @@ service cloud.firestore {
         && request.resource.data.status == 'cancelled';
       allow delete: if isOwner(resource.data.uid);
     }
+
+    // Everyone sees live listings. Only an admin can make one live.
+    match /listings/{id} {
+      allow read: if request.auth != null && resource.data.status == 'Live';
+      allow read: if isOwner(resource.data.ownerUID) || isAdmin();
+      allow create: if isOwner(request.resource.data.ownerUID)
+        && runsBusiness(request.resource.data.provider)
+        && request.resource.data.status != 'Live';
+      allow update: if isOwner(resource.data.ownerUID)
+        && request.resource.data.ownerUID == resource.data.ownerUID
+        && request.resource.data.provider == resource.data.provider
+        && (request.resource.data.status != 'Live' || resource.data.status == 'Live');
+      allow update: if isAdmin() && changedKeys().hasOnly(['status', 'rejectionReason']);
+      allow delete: if isOwner(resource.data.ownerUID);
+    }
+
+    // Everyone sees live meetups. Hosts edit their own, only an admin can make one
+    // live, and other people can only add or remove one member at a time.
+    match /meetups/{id} {
+      allow read: if request.auth != null && resource.data.status == 'live';
+      allow read: if isOwner(resource.data.hostUID) || isAdmin();
+      allow create: if isOwner(request.resource.data.hostUID)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.members.size() == 0;
+      allow update: if isOwner(resource.data.hostUID)
+        && request.resource.data.hostUID == resource.data.hostUID
+        && (request.resource.data.status != 'live' || resource.data.status == 'live');
+      allow update: if isAdmin() && changedKeys().hasOnly(['status', 'rejectionReason']);
+      allow update: if request.auth != null
+        && resource.data.status == 'live'
+        && changedKeys().hasOnly(['members'])
+        && math.abs(request.resource.data.members.size() - resource.data.members.size()) == 1;
+      allow delete: if isOwner(resource.data.hostUID);
+    }
+
+    // Short messages about meetups, read and cleared by the person they are for.
+    match /notices/{id} {
+      allow read, delete: if isOwner(resource.data.uid);
+      allow create: if request.auth != null && request.resource.data.text.size() < 300;
+    }
   }
 }

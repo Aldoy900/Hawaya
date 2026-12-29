@@ -255,6 +255,7 @@ final class AdminQueueStore {
         if let listingID = item.listingID {
             ListingStore.shared.setStatus(of: listingID, to: .live)
         }
+        if item.kind == .meetups { MeetupStore.shared.syncWithAdmin() }   // the host is told straight away
     }
 
     /// Reject: a provider's listing goes back to Drafts, with the reason shown on its card.
@@ -265,6 +266,7 @@ final class AdminQueueStore {
         if let listingID = item.listingID {
             ListingStore.shared.setStatus(of: listingID, to: .drafts, reason: reason)
         }
+        if item.kind == .meetups { MeetupStore.shared.syncWithAdmin() }
     }
 
     /// Reports: hide the reported review.
@@ -299,7 +301,23 @@ final class AdminQueueStore {
     /// A provider changed a listing that is still waiting: update its queue item.
     func refresh(_ listing: Listing) {
         guard let index = items.firstIndex(where: { $0.listingID == listing.id && $0.status == .pending }) else { return }
-        items[index] = QueueItem.forListing(listing, submittedAt: items[index].submittedAt)
+        var item = QueueItem.forListing(listing, submittedAt: items[index].submittedAt)
+        item.id = items[index].id   // the same item, so an open sheet still works
+        items[index] = item
+    }
+
+    /// After the listings were loaded from Firebase: every waiting listing gets
+    /// one queue item, and items for listings that no longer wait are removed.
+    func matchListings() {
+        let waiting = ListingStore.shared.listings(with: .pending)
+        items.removeAll { item in
+            guard item.status == .pending, let listingID = item.listingID else { return false }
+            return !waiting.contains { $0.id == listingID }
+        }
+        for listing in waiting {
+            submit(listing)    // does nothing if it is already waiting
+            refresh(listing)
+        }
     }
 
     /// A provider deleted a listing: take it out of the queue.

@@ -9,6 +9,7 @@
 //    details in "vendors/{uid}" with a status a supervisor changes:
 //    pending → approved or rejected. Final app: each booking in "bookings/{id}",
 //    so the provider sees who booked, and suspensions on the user's record.
+//    Listings, meetups and meetup messages have their own collections too.
 //
 //  Until the Firebase package and GoogleService-Info.plist are added in Xcode,
 //  `isFirebaseOn` is false and the app keeps working in local mode (data saved
@@ -188,9 +189,12 @@ enum AuthService {
                 let credential = EmailAuthProvider.credential(withEmail: email, password: password)
                 try await user.reauthenticate(with: credential)
                 let db = Firestore.firestore()
-                // Their bookings show their name to providers, so those go too.
-                let booked = try? await db.collection("bookings").whereField("uid", isEqualTo: uid).getDocuments()
-                for document in booked?.documents ?? [] { try? await document.reference.delete() }
+                // What they shared with other people goes too.
+                let shared = [("bookings", "uid"), ("listings", "ownerUID"), ("meetups", "hostUID"), ("notices", "uid")]
+                for (collection, field) in shared {
+                    let mine = try? await db.collection(collection).whereField(field, isEqualTo: uid).getDocuments()
+                    for document in mine?.documents ?? [] { try? await document.reference.delete() }
+                }
                 try await db.collection("users").document(uid).delete()
                 try await db.collection("vendors").document(uid).delete()
                 try await user.delete()
@@ -400,6 +404,87 @@ enum AuthService {
         }
         #endif
         return LocalStore.bookings.values.filter(matches)
+    }
+
+    // MARK: Things everyone shares (listings F9, meetups and messages F6)
+
+    /// Saves one item as a document, replacing the older copy.
+    static func saveShared<Item: Encodable>(_ item: Item, in collection: String, id: UUID) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let data = try Firestore.Encoder().encode(item)
+                try await Firestore.firestore().collection(collection).document(id.uuidString).setData(data)
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        throw HawayaAuthError(message: "Firebase is not set up yet.")
+    }
+
+    /// Loads the items where one field has this value, or all of them if `field` is nil.
+    static func loadShared<Item: Decodable>(_ type: Item.Type, in collection: String,
+                                            where field: String? = nil, is value: String = "") async throws -> [Item] {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                var query: Query = Firestore.firestore().collection(collection)
+                if let field { query = query.whereField(field, isEqualTo: value) }
+                let snapshot = try await query.getDocuments()
+                return snapshot.documents.compactMap { try? Firestore.Decoder().decode(Item.self, from: $0.data()) }
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        throw HawayaAuthError(message: "Firebase is not set up yet.")
+    }
+
+    /// Reads the newest copy, changes it, and saves only the named fields, so
+    /// two people's changes don't overwrite each other. `change` returns false
+    /// if it isn't possible any more, for example because a meetup is full.
+    static func changeShared<Item: Codable>(_ type: Item.Type, in collection: String, id: UUID, fields: [String],
+                                            change: (inout Item) -> Bool) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            var isPossible = false
+            do {
+                let document = Firestore.firestore().collection(collection).document(id.uuidString)
+                if let saved = try await document.getDocument().data() {
+                    var item = try Firestore.Decoder().decode(Item.self, from: saved)
+                    isPossible = change(&item)
+                    if isPossible {
+                        let encoded = try Firestore.Encoder().encode(item)
+                        var data: [String: Any] = [:]
+                        // A field that became nil is removed.
+                        for field in fields { data[field] = encoded[field] ?? FieldValue.delete() }
+                        try await document.updateData(data)
+                    }
+                }
+            } catch {
+                throw friendly(error)
+            }
+            if !isPossible { throw HawayaAuthError(message: "This isn't possible any more.") }
+            return
+        }
+        #endif
+        throw HawayaAuthError(message: "Firebase is not set up yet.")
+    }
+
+    static func deleteShared(in collection: String, id: UUID) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                try await Firestore.firestore().collection(collection).document(id.uuidString).delete()
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        throw HawayaAuthError(message: "Firebase is not set up yet.")
     }
 
     // MARK: Lists kept with the user (hobby log and reviews, F7 and F8)

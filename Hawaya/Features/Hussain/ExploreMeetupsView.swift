@@ -67,6 +67,7 @@ struct ExploreMeetupsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .refreshable { await store.refresh() }
         }
         .background(Color.hawayaBackground)
         .navigationTitle("Meetups")
@@ -85,6 +86,7 @@ struct ExploreMeetupsView: View {
         }
         .navigationDestination(item: $openedID) { id in MeetupDetailView(meetupID: id) }
         .onAppear { store.syncWithAdmin() }
+        .task { await store.refresh() }
     }
 }
 

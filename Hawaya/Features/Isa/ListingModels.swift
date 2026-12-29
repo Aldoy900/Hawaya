@@ -45,6 +45,8 @@ struct Listing: Identifiable, Codable {
     var maxGroupSize: Int
     var isIndoor: Bool
     var isBeginnerFriendly: Bool
+    /// The account that made it. Nil for the sample listings, which stay on the phone.
+    var ownerUID: String?
 
     init(id: UUID = UUID(),
          title: String,
@@ -63,7 +65,8 @@ struct Listing: Identifiable, Codable {
          durationHours: Double = 2,
          maxGroupSize: Int = 8,
          isIndoor: Bool = true,
-         isBeginnerFriendly: Bool = true) {
+         isBeginnerFriendly: Bool = true,
+         ownerUID: String? = nil) {
         self.id = id
         self.title = title
         self.price = price
@@ -82,6 +85,7 @@ struct Listing: Identifiable, Codable {
         self.maxGroupSize = maxGroupSize
         self.isIndoor = isIndoor
         self.isBeginnerFriendly = isBeginnerFriendly
+        self.ownerUID = ownerUID
     }
 
     var tint: Color { Color(hex: colorHex) }
@@ -222,15 +226,80 @@ final class ListingStore {
 
     func add(_ listing: Listing) {
         listings.insert(listing, at: 0)
+        Task { await send(listing) }
     }
 
     func update(_ listing: Listing) {
         guard let index = listings.firstIndex(where: { $0.id == listing.id }) else { return }
         listings[index] = listing
+        Task { await send(listing) }
     }
 
-    func delete(_ listing: Listing) {
+    /// Cancels the bookings of its coming sessions, so those people are told,
+    /// then deletes it. If that fails (no internet), nothing is deleted.
+    func delete(_ listing: Listing) async throws {
+        if listing.status == .live {
+            try await cancelBookings(of: listing, reason: "The provider removed this activity")
+        }
+        if listing.ownerUID != nil && AuthService.isFirebaseOn {
+            do {
+                try await AuthService.deleteShared(in: Self.collection, id: listing.id)
+            } catch {
+                // A listing that never got online has nothing to delete there.
+                if !unsent.ids.contains(listing.id) { throw error }
+            }
+        }
+        unsent.ids.remove(listing.id)
         listings.removeAll { $0.id == listing.id }
+    }
+
+    /// Cancels every coming booking of a listing, or of one session if `start` is set.
+    func cancelBookings(of listing: Listing, at start: Date? = nil, reason: String) async throws {
+        let bookings = try await AuthService.bookings(forProvider: listing.provider)
+        for booking in bookings where booking.activityTitle == listing.title && booking.status == .booked
+            && booking.start > .now && (start == nil || booking.start == start) {
+            try await AuthService.cancelAsProvider(booking, reason: reason)
+        }
+    }
+
+    // MARK: Firebase
+
+    private static let collection = "listings"
+    private let unsent = UnsentChanges(key: "hawaya.isa.unsentListings")
+
+    /// Saves a provider's own listing online. If it fails, `refresh` tries again.
+    private func send(_ listing: Listing) async {
+        guard listing.ownerUID != nil else { return }
+        unsent.ids.insert(listing.id)
+        do {
+            try await AuthService.saveShared(listing, in: Self.collection, id: listing.id)
+            unsent.ids.remove(listing.id)
+        } catch {
+            print("Listing not sent yet: \(error.localizedDescription)")
+        }
+    }
+
+    /// Loads the listings this user may see: a provider's own, everything for
+    /// the admin, and only the live ones for everyone else.
+    func refresh() async {
+        let session = UserSession.shared
+        let uid = session.uid
+        for listing in listings where listing.ownerUID == uid && unsent.ids.contains(listing.id) {
+            await send(listing)
+        }
+        let online: [Listing]?
+        switch session.role {
+        case .provider: online = try? await AuthService.loadShared(Listing.self, in: Self.collection, where: "ownerUID", is: uid)
+        case .admin: online = try? await AuthService.loadShared(Listing.self, in: Self.collection)
+        case .explorer, .host:
+            online = try? await AuthService.loadShared(Listing.self, in: Self.collection,
+                                                       where: "status", is: ListingStatus.live.rawValue)
+        }
+        guard let online, uid == session.uid else { return }
+        // Keep the samples, and anything still waiting to be sent.
+        let waiting = unsent.ids
+        let kept = listings.filter { $0.ownerUID == nil || waiting.contains($0.id) }
+        listings = online.filter { !waiting.contains($0.id) } + kept
     }
 
     /// Used by the admin queue: approving makes a listing Live, rejecting sends it back to Drafts.
@@ -238,10 +307,20 @@ final class ListingStore {
         guard let index = listings.firstIndex(where: { $0.id == id }) else { return }
         listings[index].status = status
         listings[index].rejectionReason = reason
+        guard listings[index].ownerUID != nil else { return }
+        Task {
+            // If this fails, the listing is waiting again after the next refresh.
+            try? await AuthService.changeShared(Listing.self, in: Self.collection, id: id,
+                                                fields: ["status", "rejectionReason"]) { listing in
+                listing.status = status
+                listing.rejectionReason = reason
+                return true
+            }
+        }
     }
 
-    /// Puts the sample listings back, so the demo can be run again.
+    /// Puts the sample listings back, so the demo can be run again. Real listings stay.
     func reset() {
-        listings = Listing.samples
+        listings = listings.filter { $0.ownerUID != nil } + Listing.samples
     }
 }

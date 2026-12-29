@@ -72,6 +72,8 @@ struct AdminQueueView: View {
                 .accessibilityLabel("Reset sample items")
             }
         }
+        .refreshable { await SharedData.refresh() }
+        .task { await SharedData.refresh() }
         .sheet(item: $rejecting) { item in
             RejectReasonSheet(item: item) { reason in
                 store.reject(item, reason: reason)

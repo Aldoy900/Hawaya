@@ -80,9 +80,8 @@ struct WhoBookedView: View {
         isCancelling = true
         Task {
             do {
-                for booking in bookings where booking.start == start && booking.status == .booked {
-                    try await AuthService.cancelAsProvider(booking, reason: text.isEmpty ? "The session can't go ahead" : text)
-                }
+                try await ListingStore.shared.cancelBookings(of: listing, at: start,
+                                                             reason: text.isEmpty ? "The session can't go ahead" : text)
                 if var updated = ListingStore.shared.listing(withID: listing.id) {
                     updated.slots.removeAll { $0 == start }
                     ListingStore.shared.update(updated)

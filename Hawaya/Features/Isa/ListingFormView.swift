@@ -34,6 +34,8 @@ struct ListingFormView: View {
     @State private var isBeginnerFriendly: Bool
     @State private var showErrors = false
     @State private var confirmDelete = false
+    @State private var isDeleting = false
+    @State private var deleteError: String?
 
     init(mode: Mode, onSaved: (() -> Void)? = nil) {
         self.mode = mode
@@ -119,7 +121,9 @@ struct ListingFormView: View {
                     .padding(.top, 4)
 
                 if case .edit = mode {
-                    Button("Delete listing") { confirmDelete = true }
+                    if let deleteError { FormError(text: deleteError) }
+                    Button(isDeleting ? "Deleting…" : "Delete listing") { confirmDelete = true }
+                        .disabled(isDeleting)
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .foregroundStyle(Color.hawayaError)
@@ -139,7 +143,7 @@ struct ListingFormView: View {
             Button("Delete", role: .destructive) { deleteListing() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This can't be undone.")
+            Text("Anyone who booked a coming session is refunded and told. This can't be undone.")
         }
     }
 
@@ -189,7 +193,8 @@ struct ListingFormView: View {
                                   governorate: vendor?.governorate ?? "Capital",
                                   about: vendor?.about ?? "",
                                   durationHours: durationHours, maxGroupSize: maxGroupSize,
-                                  isIndoor: isIndoor, isBeginnerFriendly: isBeginnerFriendly)
+                                  isIndoor: isIndoor, isBeginnerFriendly: isBeginnerFriendly,
+                                  ownerUID: UserSession.shared.uid)
             store.add(listing)
             AdminQueueStore.shared.submit(listing)   // it now waits in the admin's queue
         case .edit(let original):
@@ -218,11 +223,19 @@ struct ListingFormView: View {
     }
 
     private func deleteListing() {
-        if case .edit(let listing) = mode {
-            store.delete(listing)
-            AdminQueueStore.shared.remove(listingID: listing.id)
+        guard case .edit(let original) = mode else { return }
+        let listing = store.listing(withID: original.id) ?? original
+        isDeleting = true
+        Task {
+            do {
+                try await store.delete(listing)
+                AdminQueueStore.shared.remove(listingID: listing.id)
+                dismiss()
+            } catch {
+                deleteError = error.localizedDescription
+            }
+            isDeleting = false
         }
-        dismiss()
     }
 
     // MARK: Helpers
