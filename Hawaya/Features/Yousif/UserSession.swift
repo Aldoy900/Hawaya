@@ -29,7 +29,7 @@ struct VendorDetails: Codable, Equatable {
 
 /// Which screen the app should show right now (used by AppRootView).
 enum SessionStage {
-    case logIn, onboarding, vendorDetails, verifyEmail, awaitingApproval, ready
+    case logIn, suspended, onboarding, vendorDetails, verifyEmail, awaitingApproval, ready
 }
 
 @MainActor
@@ -55,6 +55,9 @@ final class UserSession {
     /// on the phone and in Firestore). Titles are used, not ids, because the
     /// sample activities get new ids every time the app starts.
     var savedTitles: [String]
+    /// Set while an admin has suspended this account (F10).
+    var suspendedUntil: Date?
+    var suspendReason: String
 
     private init() {
         uid = defaults.string(forKey: "uid") ?? ""
@@ -67,6 +70,8 @@ final class UserSession {
         hasFinishedOnboarding = defaults.bool(forKey: "hasFinishedOnboarding")
         isEmailVerified = defaults.bool(forKey: "isEmailVerified")
         savedTitles = defaults.stringArray(forKey: "savedTitles") ?? []
+        suspendedUntil = defaults.object(forKey: "suspendedUntil") as? Date
+        suspendReason = defaults.string(forKey: "suspendReason") ?? ""
         if let data = defaults.data(forKey: "vendor") {
             vendor = try? JSONDecoder().decode(VendorDetails.self, from: data)
         }
@@ -76,6 +81,7 @@ final class UserSession {
     /// business details → verified email → a supervisor's approval.
     var stage: SessionStage {
         guard isSignedIn else { return .logIn }
+        if let suspendedUntil, suspendedUntil > .now, role != .admin { return .suspended }
         switch role {
         case .explorer:
             return hasFinishedOnboarding ? .ready : .onboarding
@@ -104,6 +110,8 @@ final class UserSession {
         vendor = nil
         isEditingVendor = false
         isEmailVerified = account.isEmailVerified
+        suspendedUntil = nil
+        suspendReason = ""
         hasFinishedOnboarding = false
         isSignedIn = true
         save()
@@ -124,11 +132,15 @@ final class UserSession {
             interests = profile.interests
             governorate = profile.governorate
             savedTitles = profile.saved
+            suspendedUntil = profile.suspendedUntil
+            suspendReason = profile.suspendReason
         } else {
             name = email.components(separatedBy: "@").first?.capitalized ?? "Explorer"
             role = .explorer
             interests = []
             savedTitles = []
+            suspendedUntil = nil
+            suspendReason = ""
         }
 
         // Local mode: providers and the supervisor are found from the data on this phone.
@@ -177,6 +189,18 @@ final class UserSession {
         }
         save()
         Task { try? await AuthService.saveProfile(uid: uid, email: email, profile: storedProfile) }
+    }
+
+    // MARK: Suspension (F10)
+
+    /// Asks Firebase if an admin suspended this account or lifted it. With no
+    /// internet nothing changes, so nobody is locked out by mistake.
+    func refreshSuspension() async {
+        let askedFor = uid
+        guard isSignedIn, let profile = await AuthService.loadProfile(uid: askedFor), uid == askedFor else { return }
+        suspendedUntil = profile.suspendedUntil
+        suspendReason = profile.suspendReason
+        save()
     }
 
     // MARK: Account settings (F1, Sprint 4)
@@ -252,6 +276,8 @@ final class UserSession {
         hasFinishedOnboarding = false
         isSignedIn = false
         savedTitles = []
+        suspendedUntil = nil
+        suspendReason = ""
         save()
     }
 
@@ -272,6 +298,8 @@ final class UserSession {
         defaults.set(hasFinishedOnboarding, forKey: "hasFinishedOnboarding")
         defaults.set(isEmailVerified, forKey: "isEmailVerified")
         defaults.set(savedTitles, forKey: "savedTitles")
+        defaults.set(suspendedUntil, forKey: "suspendedUntil")
+        defaults.set(suspendReason, forKey: "suspendReason")
         defaults.set(try? JSONEncoder().encode(vendor), forKey: "vendor")
     }
 }

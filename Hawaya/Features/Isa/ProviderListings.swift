@@ -226,6 +226,11 @@ struct ListingCard: View {
                     ManageSlotsView(listing: listing)
                 }
             }
+            if listing.status == .live {
+                actionButton("Who booked") {
+                    WhoBookedView(listing: listing)
+                }
+            }
         }
         .padding(16)
         .background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 22))

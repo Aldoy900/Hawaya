@@ -214,6 +214,7 @@ final class BookingStore {
         )
         bookings.insert(booking, at: 0)
         save()
+        shareWithProvider(booking)
         return booking
     }
 
@@ -229,6 +230,7 @@ final class BookingStore {
         bookings[index].people = people
         bookings[index].total = pricePerPerson * Double(people)
         save()
+        shareWithProvider(bookings[index])
     }
 
     /// Cancels a booking. Its places open up again straight away.
@@ -237,6 +239,7 @@ final class BookingStore {
         guard bookings[index].canChange else { throw BookingError.tooLate }
         bookings[index].cancelledAt = .now
         save()
+        shareWithProvider(bookings[index])
     }
 
     /// Marks a booking completed once its QR code has been scanned.
@@ -245,6 +248,25 @@ final class BookingStore {
               bookings[index].status == .upcoming else { return }
         bookings[index].checkedInAt = .now
         save()
+        shareWithProvider(bookings[index])
+    }
+
+    // MARK: - Showing the provider who booked (F9)
+
+    /// Saves the booking online with the user's name, so the provider sees it.
+    /// If this fails (no internet), the user's own booking is still kept.
+    private func shareWithProvider(_ booking: Booking) {
+        guard let provider = booking.activity?.provider else { return }
+        let status: BookingRecord.Status = switch booking.status {
+        case .cancelled: .cancelled
+        case .completed: .checkedIn
+        case .upcoming, .missed: .booked
+        }
+        let session = UserSession.shared
+        let record = BookingRecord(id: booking.id.uuidString, uid: session.uid, userName: session.name,
+                                   activityTitle: booking.activityTitle, provider: provider,
+                                   start: booking.start, people: booking.people, status: status)
+        Task { try? await AuthService.shareBooking(record) }
     }
 
     // MARK: - Saving
