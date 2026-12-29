@@ -7,7 +7,8 @@
 //    send and check the email verification link.
 //  - Cloud Firestore: each user in "users/{uid}", and each provider's business
 //    details in "vendors/{uid}" with a status a supervisor changes:
-//    pending → approved or rejected.
+//    pending → approved or rejected. Final app: each booking in "bookings/{id}",
+//    so the provider sees who booked, and suspensions on the user's record.
 //
 //  Until the Firebase package and GoogleService-Info.plist are added in Xcode,
 //  `isFirebaseOn` is false and the app keeps working in local mode (data saved
@@ -36,6 +37,35 @@ struct StoredProfile {
     var interests: [String]
     var governorate: String
     var saved: [String] = []      // titles of the activities the user tapped the heart on
+    // Set by an admin (F10). Loaded here, but never changed by `saveProfile`.
+    var suspendedUntil: Date? = nil
+    var suspendReason: String = ""
+}
+
+/// One account in the admin's Users tab (F10).
+struct UserRecord: Identifiable {
+    let uid: String
+    let name: String
+    let email: String
+    let role: UserRole
+    let suspendedUntil: Date?
+    let suspendReason: String
+    var id: String { uid }
+    var isSuspended: Bool { (suspendedUntil ?? .distantPast) > .now }
+}
+
+/// The part of a booking the provider sees (F9): who is coming, and when.
+struct BookingRecord: Identifiable, Codable {
+    enum Status: String, Codable { case booked, checkedIn, cancelled }
+
+    let id: String
+    let uid: String
+    let userName: String
+    let activityTitle: String
+    let provider: String
+    let start: Date
+    let people: Int
+    let status: Status
 }
 
 /// One provider waiting for (or already given) a supervisor's decision.
@@ -156,6 +186,9 @@ enum AuthService {
                 let credential = EmailAuthProvider.credential(withEmail: email, password: password)
                 try await user.reauthenticate(with: credential)
                 let db = Firestore.firestore()
+                // Their bookings show their name to providers, so those go too.
+                let booked = try? await db.collection("bookings").whereField("uid", isEqualTo: uid).getDocuments()
+                for document in booked?.documents ?? [] { try? await document.reference.delete() }
                 try await db.collection("users").document(uid).delete()
                 try await db.collection("vendors").document(uid).delete()
                 try await user.delete()
@@ -236,11 +269,110 @@ enum AuthService {
                 role: UserRole(rawValue: data["role"] as? String ?? "") ?? .explorer,
                 interests: data["interests"] as? [String] ?? [],
                 governorate: data["governorate"] as? String ?? "Capital",
-                saved: data["saved"] as? [String] ?? []
+                saved: data["saved"] as? [String] ?? [],
+                suspendedUntil: (data["suspendedUntil"] as? Timestamp)?.dateValue(),
+                suspendReason: data["suspendReason"] as? String ?? ""
             )
         }
         #endif
         return nil
+    }
+
+    // MARK: Users tab (admin, F10)
+
+    /// For the admin: every account, sorted by name.
+    static func allUsers() async throws -> [UserRecord] {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let snapshot = try await Firestore.firestore().collection("users").getDocuments()
+                return snapshot.documents.map { document in
+                    let data = document.data()
+                    return UserRecord(uid: document.documentID,
+                                      name: data["name"] as? String ?? "",
+                                      email: data["email"] as? String ?? "",
+                                      role: UserRole(rawValue: data["role"] as? String ?? "") ?? .explorer,
+                                      suspendedUntil: (data["suspendedUntil"] as? Timestamp)?.dateValue(),
+                                      suspendReason: data["suspendReason"] as? String ?? "")
+                }
+                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        throw HawayaAuthError(message: "The users list needs Firebase, which is not set up yet.")
+    }
+
+    /// For the admin: suspends a user until a date, or lifts it if `end` is nil.
+    static func setSuspension(uid: String, until end: Date?, reason: String) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            var data: [String: Any] = ["suspendedUntil": FieldValue.delete(), "suspendReason": FieldValue.delete()]
+            if let end { data = ["suspendedUntil": Timestamp(date: end), "suspendReason": reason] }
+            do {
+                try await Firestore.firestore().collection("users").document(uid).updateData(data)
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        throw HawayaAuthError(message: "Suspending a user needs Firebase, which is not set up yet.")
+    }
+
+    // MARK: Bookings providers can see (F5, F9)
+
+    /// Saves a new, changed, cancelled or checked-in booking for its provider.
+    static func shareBooking(_ booking: BookingRecord) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            let data: [String: Any] = [
+                "uid": booking.uid,
+                "userName": booking.userName,
+                "activityTitle": booking.activityTitle,
+                "provider": booking.provider,
+                "start": Timestamp(date: booking.start),
+                "people": booking.people,
+                "status": booking.status.rawValue
+            ]
+            do {
+                try await Firestore.firestore().collection("bookings").document(booking.id).setData(data)
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        LocalStore.save(booking)
+    }
+
+    /// For a provider: every booking of their activities.
+    static func bookings(forProvider provider: String) async throws -> [BookingRecord] {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let snapshot = try await Firestore.firestore().collection("bookings")
+                    .whereField("provider", isEqualTo: provider)
+                    .getDocuments()
+                return snapshot.documents.compactMap { document in
+                    let data = document.data()
+                    guard let start = (data["start"] as? Timestamp)?.dateValue() else { return nil }
+                    return BookingRecord(id: document.documentID,
+                                         uid: data["uid"] as? String ?? "",
+                                         userName: data["userName"] as? String ?? "Explorer",
+                                         activityTitle: data["activityTitle"] as? String ?? "",
+                                         provider: provider,
+                                         start: start,
+                                         people: data["people"] as? Int ?? 1,
+                                         status: BookingRecord.Status(rawValue: data["status"] as? String ?? "") ?? .booked)
+                }
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        return LocalStore.bookings.values.filter { $0.provider == provider }
     }
 
     // MARK: Lists kept with the user (hobby log and reviews, F7 and F8)
@@ -428,6 +560,22 @@ private enum LocalStore {
         var all = vendors
         all[record.uid] = record
         UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: key)
+    }
+
+    // Bookings a provider on this phone can see.
+    private static let bookingsKey = "localBookings"
+
+    static var bookings: [String: BookingRecord] {
+        guard let data = UserDefaults.standard.data(forKey: bookingsKey),
+              let saved = try? JSONDecoder().decode([String: BookingRecord].self, from: data)
+        else { return [:] }
+        return saved
+    }
+
+    static func save(_ booking: BookingRecord) {
+        var all = bookings
+        all[booking.id] = booking
+        UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: bookingsKey)
     }
 
     static func remove(_ uid: String) {

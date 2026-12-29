@@ -52,4 +52,4 @@ If Firebase isn't connected (no plist or packages), the app runs in **local mode
 
 ## Important dates
 
-- **The Firestore test mode ends on 18 January 2027.** After that the database refuses reads and writes until proper security rules are added. Yousif will add them before then.
+- **The Firestore test mode ends on 18 January 2027.** Before then, paste everything in [firestore.rules](firestore.rules) into Firestore → Rules and press Publish. Any new collection needs its own rules there.

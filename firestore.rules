@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    // The signed-in user is the approved provider with this business name
+    function runsBusiness(name) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/vendors/$(request.auth.uid)).data.status == 'approved'
+        && get(/databases/$(database)/documents/vendors/$(request.auth.uid)).data.businessName == name;
+    }
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Users edit only their own profile, and can't change their role or suspension.
+    // An admin can only change a suspension, and never another admin's.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.role in ['explorer', 'provider', 'host'];
+      allow update: if isOwner(uid)
+        && request.resource.data.role == resource.data.role
+        && !changedKeys().hasAny(['suspendedUntil', 'suspendReason']);
+      allow update: if isAdmin()
+        && resource.data.role != 'admin'
+        && changedKeys().hasOnly(['suspendedUntil', 'suspendReason']);
+      allow delete: if isOwner(uid);
+    }
+
+    // Providers send their details, but only an admin can approve them
+    match /vendors/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && request.resource.data.status == 'pending';
+      allow update: if isAdmin()
+        || (isOwner(uid) && (request.resource.data.status == 'pending'
+          || changedKeys().hasOnly(['emailVerified'])));
+      allow delete: if isOwner(uid);
+    }
+
+    // Explorers save their own bookings. The provider can see who booked.
+    match /bookings/{id} {
+      allow read: if isOwner(resource.data.uid);
+      allow read: if runsBusiness(resource.data.provider);
+      allow create: if isOwner(request.resource.data.uid);
+      allow update: if isOwner(resource.data.uid)
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isOwner(resource.data.uid);
+    }
+  }
+}

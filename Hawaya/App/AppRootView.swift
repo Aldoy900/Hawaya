@@ -13,12 +13,15 @@ import SwiftUI
 
 struct AppRootView: View {
     @State private var session = UserSession.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             switch session.stage {
             case .logIn:
                 NavigationStack { LoginView() }
+            case .suspended:
+                SuspendedView()
             case .onboarding:
                 NavigationStack { OnboardingView() }
             case .vendorDetails:
@@ -32,6 +35,12 @@ struct AppRootView: View {
             }
         }
         .animation(.default, value: session.stage)
+        // Each time the app opens, check if an admin suspended this account.
+        .onChange(of: scenePhase, initial: true) {
+            if scenePhase == .active {
+                Task { await session.refreshSuspension() }
+            }
+        }
     }
 }
 

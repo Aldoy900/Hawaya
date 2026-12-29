@@ -92,6 +92,9 @@ struct RootTabView: View {
             Tab("Review", systemImage: "checklist") {
                 NavigationStack { AdminQueueView() }
             }
+            Tab("Users", systemImage: "person.2") {
+                NavigationStack { AdminUsersView() }
+            }
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack { ProfileView() }
             }
