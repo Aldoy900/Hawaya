@@ -18,6 +18,7 @@
 //  Sprint 4: activities come from bookings the user checked in to (Hussain's
 //  F5), so they are verified. A past activity can still be added by hand, but
 //  it is only a memory: it gives no XP and doesn't count for badges.
+//  Final app: each account has its own log, which starts empty.
 //
 
 import Foundation
@@ -41,11 +42,6 @@ struct LogEntry: Identifiable, Hashable, Codable {
     var bookingReference: String?
     /// True if the user typed it in, so it can't be verified.
     var isManual: Bool?
-
-    /// Makes a sample entry from a number of days ago.
-    init(activity: Activity, daysAgo: Int) {
-        self.init(activity: activity, date: Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!)
-    }
 
     init(activity: Activity, date: Date, bookingReference: String? = nil, isManual: Bool = false) {
         id = UUID()
@@ -177,17 +173,19 @@ enum LogMilestone: Hashable {
 @Observable
 final class HobbyLog {
     /// Newest first.
-    private(set) var entries: [LogEntry]
+    private(set) var entries: [LogEntry] = []
 
-    private static let saveKey = "hawaya.abdulla.hobbyLog"
+    /// Where the log is saved on the phone: one log per account.
+    private var saveKey: String {
+        let uid = UserSession.shared.uid
+        return "hawaya.abdulla.hobbyLog." + (uid.isEmpty ? "guest" : uid)
+    }
 
-    /// Loads the saved log, or four sample past activities the first time.
+    /// Loads the signed-in user's saved log.
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.saveKey),
+        if let data = UserDefaults.standard.data(forKey: saveKey),
            let saved = try? JSONDecoder().decode([LogEntry].self, from: data) {
             entries = saved
-        } else {
-            entries = Self.samples
         }
     }
 
@@ -430,7 +428,7 @@ final class HobbyLog {
 
     private func save() {
         if let data = try? JSONEncoder().encode(entries) {
-            UserDefaults.standard.set(data, forKey: Self.saveKey)
+            UserDefaults.standard.set(data, forKey: saveKey)
         }
     }
 
@@ -441,13 +439,4 @@ final class HobbyLog {
         "I'm Level \(level) on Hawaya with \(activityCount) activities and \(hobbyCount) hobbies tried in Bahrain, "
             + "and a \(weekStreak)-week streak! #Hawaya"
     }
-
-    /// Four sample past activities, newest first, one per week so the
-    /// streak starts at a few weeks.
-    static let samples: [LogEntry] = [
-        LogEntry(activity: SampleData.activities[1], daysAgo: 6),    // Sunset Kayaking
-        LogEntry(activity: SampleData.activities[2], daysAgo: 13),   // Indoor Bouldering
-        LogEntry(activity: SampleData.activities[0], daysAgo: 20),   // Intro to Pottery
-        LogEntry(activity: SampleData.activities[2], daysAgo: 27)    // Indoor Bouldering again
-    ]
 }

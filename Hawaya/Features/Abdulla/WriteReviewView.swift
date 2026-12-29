@@ -216,7 +216,7 @@ struct WriteReviewView: View {
                 Text("Show my name")
                     .font(.headline)
                     .foregroundStyle(Color.hawayaInk)
-                Text(showName ? "Others will see \"Abdulla A.\"" : "Posted as \"Anonymous explorer\"")
+                Text(showName ? "Others will see \"\(ReviewOptions.myName)\"" : "Posted as \"Anonymous explorer\"")
                     .font(.subheadline)
                     .foregroundStyle(Color.hawayaMuted)
             }
