@@ -195,8 +195,8 @@ enum AuthService {
                     let mine = try? await db.collection(collection).whereField(field, isEqualTo: uid).getDocuments()
                     for document in mine?.documents ?? [] { try? await document.reference.delete() }
                 }
-                try await db.collection("users").document(uid).delete()
-                try await db.collection("vendors").document(uid).delete()
+                try await userDocument(uid, in: "users").delete()
+                try await userDocument(uid, in: "vendors").delete()
                 try await user.delete()
             } catch {
                 throw friendly(error)
@@ -228,7 +228,7 @@ enum AuthService {
             do { try await user.reload() } catch { throw friendly(error) }
             let verified = Auth.auth().currentUser?.isEmailVerified ?? false
             if verified {
-                try? await Firestore.firestore().collection("vendors").document(uid)
+                try? await userDocument(uid, in: "vendors")
                     .setData(["emailVerified": true], merge: true)
             }
             return verified
@@ -257,7 +257,7 @@ enum AuthService {
                 "updatedAt": FieldValue.serverTimestamp()
             ]
             do {
-                try await Firestore.firestore().collection("users").document(uid).setData(data, merge: true)
+                try await userDocument(uid, in: "users").setData(data, merge: true)
             } catch {
                 throw friendly(error)
             }
@@ -268,7 +268,7 @@ enum AuthService {
     static func loadProfile(uid: String) async -> StoredProfile? {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
-            guard let data = try? await Firestore.firestore().collection("users").document(uid).getDocument().data()
+            guard let data = try? await userDocument(uid, in: "users").getDocument().data()
             else { return nil }
             return StoredProfile(
                 name: data["name"] as? String ?? "",
@@ -317,7 +317,7 @@ enum AuthService {
             var data: [String: Any] = ["suspendedUntil": FieldValue.delete(), "suspendReason": FieldValue.delete()]
             if let end { data = ["suspendedUntil": Timestamp(date: end), "suspendReason": reason] }
             do {
-                try await Firestore.firestore().collection("users").document(uid).updateData(data)
+                try await userDocument(uid, in: "users").updateData(data)
             } catch {
                 throw friendly(error)
             }
@@ -494,7 +494,7 @@ enum AuthService {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         guard isFirebaseOn, !uid.isEmpty else { return }
         let data = try Firestore.Encoder().encode([field: items])
-        try await Firestore.firestore().collection("users").document(uid).setData(data, merge: true)
+        try await userDocument(uid, in: "users").setData(data, merge: true)
         #endif
     }
 
@@ -503,7 +503,7 @@ enum AuthService {
     static func loadList<Item: Decodable>(_ type: Item.Type, field: String, uid: String) async throws -> [Item] {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn, !uid.isEmpty {
-            let document = try await Firestore.firestore().collection("users").document(uid).getDocument()
+            let document = try await userDocument(uid, in: "users").getDocument()
             guard let value = document.data()?[field] else { return [] }
             return try Firestore.Decoder().decode([String: [Item]].self, from: [field: value])[field] ?? []
         }
@@ -524,7 +524,7 @@ enum AuthService {
             data["email"] = email
             data["submittedAt"] = FieldValue.serverTimestamp()
             do {
-                try await Firestore.firestore().collection("vendors").document(uid).setData(data, merge: true)
+                try await userDocument(uid, in: "vendors").setData(data, merge: true)
             } catch {
                 throw friendly(error)
             }
@@ -538,7 +538,7 @@ enum AuthService {
     static func loadVendor(uid: String) async -> VendorDetails? {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
-            guard let data = try? await Firestore.firestore().collection("vendors").document(uid).getDocument().data()
+            guard let data = try? await userDocument(uid, in: "vendors").getDocument().data()
             else { return nil }
             return vendorDetails(from: data)
         }
@@ -583,7 +583,7 @@ enum AuthService {
                 "reviewedAt": FieldValue.serverTimestamp()
             ]
             do {
-                try await Firestore.firestore().collection("vendors").document(uid).setData(data, merge: true)
+                try await userDocument(uid, in: "vendors").setData(data, merge: true)
             } catch {
                 throw friendly(error)
             }
@@ -631,6 +631,13 @@ enum AuthService {
     }
 
     #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+    /// One user's document. Firestore crashes the app if the id is empty (nobody
+    /// is logged in), so this throws an error instead.
+    private static func userDocument(_ uid: String, in collection: String) throws -> DocumentReference {
+        guard !uid.isEmpty else { throw HawayaAuthError(message: "Please log in again.") }
+        return Firestore.firestore().collection(collection).document(uid)
+    }
+
     private static func account(from user: User) -> AuthAccount {
         AuthAccount(uid: user.uid, email: user.email ?? "", isEmailVerified: user.isEmailVerified)
     }

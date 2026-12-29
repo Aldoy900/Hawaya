@@ -75,6 +75,11 @@ final class UserSession {
         if let data = defaults.data(forKey: "vendor") {
             vendor = try? JSONDecoder().decode(VendorDetails.self, from: data)
         }
+        // Signed in with an old version of the app, before accounts were in
+        // Firebase: there is no real account behind it, so ask to log in again.
+        if uid.isEmpty || (AuthService.isFirebaseOn && uid.hasPrefix("local-")) {
+            isSignedIn = false
+        }
     }
 
     /// The screen to show. Providers need three things before Listings opens:
