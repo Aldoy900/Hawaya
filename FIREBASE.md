@@ -48,7 +48,7 @@ If Firebase isn't connected (no plist or packages), the app runs in **local mode
 - **Ali (F3 Map, F4 Details):** nothing to change. Your screens still use `SampleData`. Just pull and check the Map tab still works after signing in.
 - **Hussain (F5 Booking, F6 Meetups):** nothing to change yet. Bookings are still kept in `BookingStore`. If we save bookings to Firestore later, Yousif adds a `bookings` function to `AuthService` and you call it from `BookingStore`.
 - **Abdulla (F7 My Log, F8 Reviews):** the Firebase project is on your Google account, so please add the team in Project settings → Users and permissions. Your screens don't need changes.
-- **Isa (F9 Listings, F10 Admin):** providers now reach `ProviderListings()` only after a supervisor approves them. To test Listings, either get approved or use **Profile → Developer menu**. The supervisor screen is `VendorApprovalsView` in Yousif's folder. For F10 you can show it inside your admin dashboard, so you don't need to build a second approval list.
+- **Isa (F9 Listings, F10 Admin):** providers now reach `ProviderListings()` only after a supervisor approves them. To test Listings, sign up as a provider and have the admin account approve you in the **Vendors** tab. The supervisor screen is `VendorApprovalsView` in Yousif's folder. For F10 you can show it inside your admin dashboard, so you don't need to build a second approval list.
 
 ## Important dates
 

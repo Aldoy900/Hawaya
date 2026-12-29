@@ -125,7 +125,7 @@ extension QueueItem {
             .map { "• " + $0.formatted(date: .abbreviated, time: .shortened) }
             .joined(separator: "\n")
         return QueueItem(kind: .listings, title: listing.title,
-                         submittedBy: "Clay House Studio",
+                         submittedBy: listing.provider,
                          summary: "Paid class · \(listing.priceText) · \(slotText(listing.slots.count))",
                          details: "Time slots:\n" + times,
                          submittedAt: submittedAt,

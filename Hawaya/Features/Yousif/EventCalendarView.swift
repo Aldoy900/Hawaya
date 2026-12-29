@@ -135,7 +135,7 @@ struct EventCalendarView: View {
     /// Upcoming sessions that still have places. A session the user already
     /// booked is left out, because it shows as their booking.
     private var activityEvents: [CalendarEvent] {
-        SampleData.activities.flatMap { activity in
+        ActivityCatalog.shared.all.flatMap { activity in
             activity.slots
                 .filter { $0.start > .now && !$0.isFull && !isBooked(activity, at: $0.start) }
                 .map { slot in

@@ -9,7 +9,8 @@
 //  - the heart button at the top opens the Saved list
 //  - climate-aware order: in Bahrain's hot months indoor activities come
 //    first, in the cooler months outdoor ones do, and a banner says why
-//  Final app: buttons to the event calendar (F11) and Hussain's meetups (F6)
+//  Final app: buttons to the event calendar (F11) and Hussain's meetups (F6),
+//  and providers' approved listings (F9) appear with the other activities
 //
 
 import SwiftUI
@@ -80,7 +81,7 @@ struct DiscoverView: View {
     /// best match first.
     private var results: [Activity] {
         let text = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        return SampleData.activities
+        return ActivityCatalog.shared.all
             .filter { activity in
                 let matchesSearch = text.isEmpty
                     || activity.title.lowercased().contains(text)

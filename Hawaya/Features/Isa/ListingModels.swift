@@ -5,6 +5,7 @@
 //  Sprint 2 · F9: the provider's listings and the store that keeps them.
 //  Only Isa edits this file.
 // Sprint 4: a rejected listing keeps the admin's reason, the admin queue can change a listing's status.
+// Final app (Yousif): a listing also stores its business, hobby, area, length and places, so it can be shown in Discover.
 //
 
 import SwiftUI
@@ -34,6 +35,15 @@ struct Listing: Identifiable {
     var reviewCount: Int
     var tint: Color
     var rejectionReason: String?   // set when an admin sends a listing back to Drafts
+    // Shown to explorers once the listing is live
+    var provider: String
+    var hobby: String
+    var governorate: String
+    var about: String
+    var durationHours: Double
+    var maxGroupSize: Int
+    var isIndoor: Bool
+    var isBeginnerFriendly: Bool
 
     init(id: UUID = UUID(),
          title: String,
@@ -44,7 +54,15 @@ struct Listing: Identifiable {
          rating: Double? = nil,
          reviewCount: Int = 0,
          tint: Color = Color(hex: 0xDDCAAD),
-         rejectionReason: String? = nil) {
+         rejectionReason: String? = nil,
+         provider: String = Listing.sampleProvider,
+         hobby: String = "Pottery",
+         governorate: String = "Capital",
+         about: String = "",
+         durationHours: Double = 2,
+         maxGroupSize: Int = 8,
+         isIndoor: Bool = true,
+         isBeginnerFriendly: Bool = true) {
         self.id = id
         self.title = title
         self.price = price
@@ -55,6 +73,14 @@ struct Listing: Identifiable {
         self.reviewCount = reviewCount
         self.tint = tint
         self.rejectionReason = rejectionReason
+        self.provider = provider
+        self.hobby = hobby
+        self.governorate = governorate
+        self.about = about
+        self.durationHours = durationHours
+        self.maxGroupSize = maxGroupSize
+        self.isIndoor = isIndoor
+        self.isBeginnerFriendly = isBeginnerFriendly
     }
 
     /// "BD 12" or "BD 7.5"
@@ -91,11 +117,14 @@ extension Listing {
         return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
     }
 
+    /// The studio that owns the sample listings.
+    static let sampleProvider = "Clay House Studio"
+
     static let samples: [Listing] = {
         var list: [Listing] = []
 
         // Intro to Pottery comes from the team's shared sample data (Shared/SampleData.swift).
-        if let activity = SampleData.activities.first(where: { $0.provider == "Clay House Studio" }) {
+        if let activity = SampleData.activities.first(where: { $0.provider == sampleProvider }) {
             let booked = activity.slots.reduce(0) { $0 + activity.maxGroupSize - $1.spotsLeft }
             list.append(Listing(title: activity.title, price: activity.price,
                                 slots: activity.slots.map(\.start).sorted(),
@@ -109,13 +138,17 @@ extension Listing {
             Listing(title: "Family Pottery Morning", price: 20,
                     slots: [slot(4, 9), slot(6, 9)],
                     status: .live, bookingsThisWeek: 7, rating: 4.9, reviewCount: 41,
-                    tint: Color(hex: 0xDDCAAD)),
+                    tint: Color(hex: 0xDDCAAD),
+                    about: "Make a small bowl or animal together. Best for parents with children aged 5 and up."),
             Listing(title: "Wheel Throwing, Level 2", price: 18,
                     slots: [slot(2, 18), slot(4, 18), slot(6, 18)],
-                    status: .pending),
+                    status: .pending,
+                    about: "For people who can already centre clay. Learn taller shapes and handles.",
+                    isBeginnerFriendly: false),
             Listing(title: "Kids Clay Party", price: 25,
                     slots: [slot(7, 15)],
-                    status: .drafts)
+                    status: .drafts,
+                    about: "A clay birthday party with painting. Every child takes one piece home.")
         ]
         return list
     }()
@@ -136,6 +169,17 @@ final class ListingStore {
 
     func listings(with status: ListingStatus) -> [Listing] {
         listings.filter { $0.status == status }
+    }
+
+    /// The signed-in provider's business name, from their approved details (F12).
+    var businessName: String {
+        let name = UserSession.shared.vendor?.businessName ?? ""
+        return name.isEmpty ? Listing.sampleProvider : name
+    }
+
+    /// Only the signed-in provider's own listings.
+    func myListings(with status: ListingStatus) -> [Listing] {
+        listings(with: status).filter { $0.provider == businessName }
     }
 
     func listing(withID id: UUID) -> Listing? {
