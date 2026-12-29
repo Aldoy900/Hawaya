@@ -26,7 +26,10 @@ struct ActivityReview: Identifiable {
         let others = CommunityReview.samples.filter { $0.activityTitle == activity.title }.map {
             ActivityReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text)
         }
-        return (mine + others + samples[activity.title, default: []]).sorted { isNewer($0, $1) }
+        // A review the admin hid (F10) isn't shown any more.
+        return (mine + others + samples[activity.title, default: []])
+            .filter { !AdminQueueStore.shared.isHidden(reviewText: $0.text) }
+            .sorted { isNewer($0, $1) }
     }
 
     /// Newest first. Reviews with no date go last.

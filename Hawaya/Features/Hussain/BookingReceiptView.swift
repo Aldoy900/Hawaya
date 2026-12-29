@@ -109,6 +109,9 @@ struct BookingReceiptView: View {
             if let cancelledAt = booking.cancelledAt {
                 line("Cancelled on", cancelledAt.formatted(date: .abbreviated, time: .shortened))
             }
+            if let reason = booking.providerReason {
+                line("Cancelled by the provider", reason)
+            }
             line("Reference", booking.paymentReference)
         }
         .hawayaCard()

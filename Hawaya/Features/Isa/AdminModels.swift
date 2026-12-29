@@ -277,6 +277,12 @@ final class AdminQueueStore {
         decide(item, as: .kept)
     }
 
+    /// True if the admin hid a reported review with this text.
+    func isHidden(reviewText: String) -> Bool {
+        guard !reviewText.isEmpty else { return false }
+        return items.contains { $0.status == .hidden && $0.details.contains(reviewText) }
+    }
+
     private func decide(_ item: QueueItem, as status: QueueStatus) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[index].status = status

@@ -5,6 +5,8 @@
 //  Interactive map: opens on the user's location (blue dot), a circle for the
 //  chosen distance, the nearest activity marked, tappable pins with a card,
 //  Map/List switch, distance filter, and empty / location-off messages.
+//  Final app: filters by hobby and day, a recommendation from the user's
+//  interests, the season and the distance, driving times, and a route line.
 //  Requires iOS 17+.
 //
 
@@ -77,10 +79,19 @@ struct ActivityMapView: View {
     @State private var selectedID: Activity.ID?
     @State private var detailActivity: Activity?
     @State private var didCenterOnUser = false
+    @State private var day: DayOption = .any
+    /// The hobbies picked in the chips. Empty means all of them.
+    @State private var hobbies: Set<String> = []
+    @State private var routes = RouteFinder()
+    @State private var session = UserSession.shared
+
+    /// Every hobby on the map, for the filter chips.
+    private let allHobbies = Set(SampleData.activities.map(\.hobby)).sorted()
 
     /// Keeps only nearby activities and sorts them nearest first.
     private var nearby: [(activity: Activity, distance: CLLocationDistance)] {
         SampleData.activities
+            .filter { day.matches($0) && (hobbies.isEmpty || hobbies.contains($0.hobby)) }
             .map { ($0, location.distance(to: $0.coordinate)) }   // pair each activity with its distance
             .filter { item in
                 guard let maxKm = distanceOption.km else { return true }   // nil = all of Bahrain
@@ -90,6 +101,24 @@ struct ActivityMapView: View {
     }
 
     private var nearest: (activity: Activity, distance: CLLocationDistance)? { nearby.first }
+
+    /// The best match for this user. `nearby` is sorted nearest first, so if
+    /// two have the same score the nearer one wins.
+    private var recommended: (activity: Activity, distance: CLLocationDistance)? {
+        guard let best = nearby.map({ match(for: $0).score }).max() else { return nil }
+        return nearby.first { match(for: $0).score == best }
+    }
+
+    private func match(for item: (activity: Activity, distance: CLLocationDistance)) -> MapMatch {
+        MapMatch(activity: item.activity, distance: item.distance, interests: session.interests)
+    }
+
+    private var hasFilters: Bool { day != .any || !hobbies.isEmpty }
+
+    private func clearFilters() {
+        day = .any
+        hobbies = []
+    }
 
     private var selected: (activity: Activity, distance: CLLocationDistance)? {
         nearby.first { $0.activity.id == selectedID }
@@ -118,6 +147,10 @@ struct ActivityMapView: View {
                 didCenterOnUser = true
                 recenter()
             }
+        }
+        // A pin was tapped (or closed): draw the route to it, or remove the line.
+        .task(id: selected?.activity.id) {
+            await routes.loadRoute(to: selected?.activity, from: location.referenceLocation)
         }
         // New distance: zoom the map to fit that distance around the user.
         .onChange(of: distanceOption) {
@@ -154,12 +187,50 @@ struct ActivityMapView: View {
     // MARK: Top controls
 
     private var controls: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 8) {
+            optionsRow
+            hobbyChips
+        }
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial)
+    }
+
+    /// Tap a hobby to show only its pins. More than one can be on.
+    private var hobbyChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(allHobbies, id: \.self) { hobby in
+                    Chip(title: hobby, isOn: hobbies.contains(hobby)) {
+                        if hobbies.contains(hobby) {
+                            hobbies.remove(hobby)
+                        } else {
+                            hobbies.insert(hobby)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func menuLabel(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "chevron.down").font(.caption.weight(.bold))
+            Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+        .foregroundStyle(Color.hawayaTeal)
+    }
+
+    private var optionsRow: some View {
+        HStack(spacing: 8) {
             Picker("View", selection: $mode) {
                 ForEach(MapMode.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            .frame(width: 150)
+            .frame(width: 110)
 
             Menu {
                 ForEach(DistanceOption.allCases) { option in
@@ -174,21 +245,20 @@ struct ActivityMapView: View {
                     }
                 }
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
-                    Text(distanceOption.label).font(.subheadline.weight(.semibold))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.regularMaterial, in: Capsule())
-                .foregroundStyle(Color.hawayaTeal)
+                menuLabel(distanceOption.label)
             }
 
-            Spacer()
+            Menu {
+                Picker("When", selection: $day) {
+                    ForEach(DayOption.allCases) { Text($0.rawValue).tag($0) }
+                }
+            } label: {
+                menuLabel(day.rawValue)
+            }
+
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial)
     }
 
     // MARK: Map
@@ -204,11 +274,17 @@ struct ActivityMapView: View {
                     .stroke(Color.hawayaTeal.opacity(0.5), lineWidth: 1.5)
             }
 
+            // The driving route to the selected activity.
+            if let route = routes.route {
+                MapPolyline(route.polyline)
+                    .stroke(Color.hawayaCoral, lineWidth: 5)
+            }
+
             ForEach(nearby, id: \.activity.id) { item in
                 Annotation(item.activity.mapTitle, coordinate: item.activity.coordinate) {
                     ActivityPin(icon: item.activity.mapIcon,
                                 isSelected: item.activity.id == selectedID,
-                                isNearest: item.activity.id == nearest?.activity.id)
+                                isRecommended: item.activity.id == recommended?.activity.id)
                         .onTapGesture {
                             withAnimation(.spring(duration: 0.25)) {
                                 selectedID = item.activity.id
@@ -229,36 +305,65 @@ struct ActivityMapView: View {
     private var listLayer: some View {
         List {
             ForEach(nearby, id: \.activity.id) { item in
-                HStack(spacing: 12) {
-                    Image(systemName: item.activity.mapIcon)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.hawayaTeal)
-                        .frame(width: 40, height: 40)
-                        .background(Color.hawayaTeal.opacity(0.10), in: Circle())
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(item.activity.mapTitle).font(.headline)
-                            if item.activity.id == nearest?.activity.id {
-                                Text("Nearest")
-                                    .font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.hawayaTeal.opacity(0.12), in: Capsule())
-                                    .foregroundStyle(Color.hawayaTeal)
-                            }
-                        }
-                        Text("\(item.activity.mapArea) · \(LocationManager.format(item.distance))")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(item.activity.mapPrice).font(.subheadline.weight(.semibold))
+                Button {
+                    detailActivity = item.activity
+                } label: {
+                    listRow(item)
                 }
-                .padding(.vertical, 4)
+                .buttonStyle(.plain)
+                .task { await routes.loadTime(to: item.activity, from: location.referenceLocation) }
             }
         }
         .listStyle(.plain)
+        .contentMargins(.bottom, 90, for: .scrollContent)   // keeps the last row above the tab bar
+    }
+
+    private func listRow(_ item: (activity: Activity, distance: CLLocationDistance)) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: item.activity.mapIcon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.hawayaTeal)
+                .frame(width: 40, height: 40)
+                .background(Color.hawayaTeal.opacity(0.10), in: Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(item.activity.mapTitle).font(.headline)
+                    if item.activity.id == nearest?.activity.id {
+                        badge("Nearest")
+                    }
+                    if item.activity.id == recommended?.activity.id {
+                        badge("For you")
+                    }
+                }
+                Text(placeText(for: item))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(match(for: item).reason)
+                    .font(.caption)
+                    .foregroundStyle(Color.hawayaTeal)
+            }
+            Spacer()
+            Text(item.activity.mapPrice).font(.subheadline.weight(.semibold))
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())   // the whole row can be tapped
+    }
+
+    /// "Adliya · 2.0 km · 8 min drive". The time appears once Apple Maps answers.
+    private func placeText(for item: (activity: Activity, distance: CLLocationDistance)) -> String {
+        var text = "\(item.activity.mapArea) · \(LocationManager.format(item.distance))"
+        if let minutes = routes.minutes[item.activity.id] { text += " · \(minutes) min drive" }
+        return text
+    }
+
+    private func badge(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.hawayaTeal.opacity(0.12), in: Capsule())
+            .foregroundStyle(Color.hawayaTeal)
     }
 
     // MARK: Bottom overlays
@@ -277,13 +382,21 @@ struct ActivityMapView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                     Text("No activities nearby").font(.headline)
-                    Text(distanceOption == .all
+                    Text(hasFilters
+                         ? "Nothing matches your filters. Try another day or hobby."
+                         : distanceOption == .all
                          ? "There are no activities to show yet."
                          : "Nothing found \(distanceOption.label.lowercased()). Try a bigger distance.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    if distanceOption != .all {
+                    if hasFilters {
+                        Button("Clear filters", action: clearFilters)
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(.borderedProminent)
+                            .tint(Color.hawayaTeal)
+                            .padding(.top, 4)
+                    } else if distanceOption != .all {
                         Button("Show all Bahrain") { distanceOption = .all }
                             .font(.subheadline.weight(.semibold))
                             .buttonStyle(.borderedProminent)
@@ -297,11 +410,13 @@ struct ActivityMapView: View {
             } else if mode == .map, let selected {
                 MapActivityCard(activity: selected.activity,
                                 distance: selected.distance,
+                                minutes: routes.minutes[selected.activity.id],
+                                reason: match(for: selected).reason,
                                 onDetails: { detailActivity = selected.activity },
                                 onClose: { withAnimation { selectedID = nil } })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if mode == .map, let nearest {
-                nearestChip(nearest)
+            } else if mode == .map, let recommended {
+                recommendedChip(recommended)
             }
         }
         .padding(.horizontal, 16)
@@ -336,18 +451,18 @@ struct ActivityMapView: View {
             .background(.regularMaterial, in: Capsule())
     }
 
-    /// Shown when no pin is selected: the nearest activity to me.
-    private func nearestChip(_ item: (activity: Activity, distance: CLLocationDistance)) -> some View {
+    /// Shown when no pin is selected: the best match for this user, and why.
+    private func recommendedChip(_ item: (activity: Activity, distance: CLLocationDistance)) -> some View {
         Button {
             withAnimation(.spring(duration: 0.25)) { selectedID = item.activity.id }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "location.fill")
-                    .foregroundStyle(Color.hawayaTeal)
+                Image(systemName: "star.fill")
+                    .foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Nearest to you: \(item.activity.mapTitle)")
+                    Text("Recommended: \(item.activity.mapTitle)")
                         .font(.subheadline.weight(.semibold))
-                    Text("\(LocationManager.format(item.distance)) away · \(nearby.count) \(nearby.count == 1 ? "activity" : "activities") \(distanceOption == .all ? "in Bahrain" : distanceOption.label.lowercased())")
+                    Text("\(match(for: item).reason) · \(LocationManager.format(item.distance))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -368,7 +483,7 @@ struct ActivityMapView: View {
 private struct ActivityPin: View {
     let icon: String
     let isSelected: Bool
-    let isNearest: Bool
+    let isRecommended: Bool
 
     var body: some View {
         Image(systemName: icon)
@@ -378,7 +493,7 @@ private struct ActivityPin: View {
             .background(isSelected ? Color.hawayaTeal : Color.white, in: Circle())
             .overlay(Circle().stroke(Color.hawayaTeal, lineWidth: 2))
             .overlay(alignment: .topTrailing) {
-                if isNearest {
+                if isRecommended {
                     Image(systemName: "star.fill")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.white)

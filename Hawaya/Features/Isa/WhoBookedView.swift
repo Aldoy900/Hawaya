@@ -4,6 +4,8 @@
 //
 //  Shows a provider who booked one of their live listings, grouped by
 //  session, and who has checked in. Opened from the listing's card.
+//  The provider can also cancel a session: everyone who booked it is
+//  refunded and told the reason the next time they open the app.
 //
 
 import SwiftUI
@@ -14,6 +16,10 @@ struct WhoBookedView: View {
     @State private var bookings: [BookingRecord] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    /// The session being cancelled. Setting it opens the question.
+    @State private var cancelling: Date?
+    @State private var reason = ""
+    @State private var isCancelling = false
 
     /// The start of every session someone booked, soonest first.
     private var sessions: [Date] {
@@ -30,6 +36,13 @@ struct WhoBookedView: View {
                 let booked = bookings.filter { $0.start == start }
                 Section {
                     ForEach(booked) { row($0) }
+                    if start > .now && peopleComing(booked) > 0 {
+                        Button("Cancel this session", role: .destructive) {
+                            reason = ""
+                            cancelling = start
+                        }
+                        .disabled(isCancelling)
+                    }
                 } header: {
                     Text(start.formatted(date: .abbreviated, time: .shortened))
                 } footer: {
@@ -49,6 +62,37 @@ struct WhoBookedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
+        .alert("Cancel this session?", isPresented: Binding(
+            get: { cancelling != nil },
+            set: { if !$0 { cancelling = nil } }
+        ), presenting: cancelling) { start in
+            TextField("Reason, e.g. the instructor is ill", text: $reason)
+            Button("Cancel session", role: .destructive) { cancelSession(start) }
+            Button("Keep it", role: .cancel) { }
+        } message: { start in
+            Text("Everyone booked for \(start.formatted(date: .abbreviated, time: .shortened)) will be refunded and told your reason.")
+        }
+    }
+
+    /// Cancels every booking of the session, then takes its time off the listing.
+    private func cancelSession(_ start: Date) {
+        let text = reason.trimmingCharacters(in: .whitespaces)
+        isCancelling = true
+        Task {
+            do {
+                for booking in bookings where booking.start == start && booking.status == .booked {
+                    try await AuthService.cancelAsProvider(booking, reason: text.isEmpty ? "The session can't go ahead" : text)
+                }
+                if var updated = ListingStore.shared.listing(withID: listing.id) {
+                    updated.slots.removeAll { $0 == start }
+                    ListingStore.shared.update(updated)
+                }
+                await load()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isCancelling = false
+        }
     }
 
     private func row(_ booking: BookingRecord) -> some View {
