@@ -37,10 +37,13 @@ struct RootTabView: View {
         .environment(bookingStore)
         .environment(reviewStore)
         .environment(hobbyLog)
-        // Each time the app opens, check the bookings of explorers and hosts.
+        // Each time the app opens, load what everyone shares, then check the
+        // bookings of explorers and hosts.
         .onChange(of: scenePhase, initial: true) {
-            guard scenePhase == .active, session.role == .explorer || session.role == .host else { return }
+            guard scenePhase == .active else { return }
             Task {
+                await SharedData.refresh()
+                guard session.role == .explorer || session.role == .host else { return }
                 let messages = await bookingStore.loadProviderCancellations()
                 if !messages.isEmpty { cancelledMessage = messages.joined(separator: "\n\n") }
             }

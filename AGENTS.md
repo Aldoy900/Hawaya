@@ -26,6 +26,8 @@ Read `README.md` (team, features, folders) and `FIREBASE.md` (Firebase setup and
   - `users/{uid}`: name, email, role, interests, governorate
   - `vendors/{uid}`: business details, plus a `status` of `pending`, `approved` or `rejected`
   - `bookings/{id}`: uid, userName, activityTitle, provider, start, people, status, cancelReason (only if the provider cancelled)
+  - `listings/{id}`: a provider's `Listing`, with `ownerUID` and `status` (`Live`, `Pending`, `Drafts`). Sample listings have no `ownerUID` and stay on the phone.
+  - `meetups/{id}`: a `Meetup` with its members. `notices/{id}`: a message for one user (`uid`, `text`, `date`)
   - The rules are in `firestore.rules`. A new collection needs new rules, published by hand in the Firebase console.
 - **Firestore's cache is in memory on purpose** (`MemoryCacheSettings`), because the on-disk cache crashed the app. Don't change it.
 - **The app has to keep building without Firebase.** `AuthService` falls back to "local mode" when Firebase is missing, so keep the `#if canImport(...)` checks.

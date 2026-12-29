@@ -4,9 +4,9 @@
 //
 //  The data behind meetups. A host creates a meetup, the admin reviews it in
 //  Isa's queue, and explorers join it (or ask to join) once it is live.
-//  MeetupStore keeps one list for everyone who uses this phone, so a host, an
-//  admin and an explorer can sign in one after the other and see each other's
-//  changes.
+//  Final app: meetups and messages are shared through Firebase, so people on
+//  different phones see each other's changes. A copy stays on the phone. The
+//  sample meetups are only on the phone.
 //
 
 import Foundation
@@ -146,6 +146,7 @@ final class MeetupStore {
         meetups.append(meetup)
         sendToAdmin(meetup)
         save()
+        Task { await send(meetup) }
     }
 
     /// Makes an empty meetup owned by the signed-in user, for the form to fill in.
@@ -173,6 +174,21 @@ final class MeetupStore {
             sendToAdmin(meetups[index])
         }
         save()
+
+        let changed = meetups[index]
+        if unsent.ids.contains(changed.id) {
+            Task { await send(changed) }   // it was never online, so send all of it
+        } else {
+            // Everything except the members, who may have changed since.
+            let fields = ["title", "hobby", "about", "start", "placeName", "latitude", "longitude",
+                          "maxPeople", "needsApproval", "status", "rejectionReason"]
+            changeOnline(changed, fields: fields) { online in
+                let members = online.members
+                online = changed
+                online.members = members
+                return true
+            }
+        }
     }
 
     /// Calls the meetup off and tells everyone who joined or asked.
@@ -182,28 +198,34 @@ final class MeetupStore {
         removeFromAdmin(id)
         tellMembers(of: meetups[index], "\(meetups[index].title) was cancelled by the host.")
         save()
+        changeOnline(meetups[index], fields: ["status"]) { online in
+            online.status = .cancelled
+            return true
+        }
     }
 
     /// Accepts a join request, if there is still a place.
     func accept(_ member: MeetupMember, in id: UUID) {
         guard let meetup = meetup(id), !meetup.isFull else { return }
         setState(.going, for: member.uid, in: id)
-        tell(member.uid, "You're in! \(meetup.hostName) accepted your request for \(meetup.title).")
         save()
+        changeState(.going, of: member, in: meetup,
+                    message: "You're in! \(meetup.hostName) accepted your request for \(meetup.title).")
     }
 
     func decline(_ member: MeetupMember, in id: UUID) {
         guard let meetup = meetup(id) else { return }
         setState(.declined, for: member.uid, in: id)
-        tell(member.uid, "\(meetup.hostName) couldn't accept your request for \(meetup.title).")
         save()
+        changeState(.declined, of: member, in: meetup,
+                    message: "\(meetup.hostName) couldn't accept your request for \(meetup.title).")
     }
 
     func remove(_ member: MeetupMember, from id: UUID) {
         guard let meetup = meetup(id) else { return }
         setState(.declined, for: member.uid, in: id)
-        tell(member.uid, "The host removed you from \(meetup.title).")
         save()
+        changeState(.declined, of: member, in: meetup, message: "The host removed you from \(meetup.title).")
     }
 
     // MARK: Joining
@@ -214,21 +236,32 @@ final class MeetupStore {
               meetups[index].status == .live, !meetups[index].isFull,
               myState(in: meetups[index]) == nil else { return }
         let needsApproval = meetups[index].needsApproval
-        meetups[index].members.append(
-            MeetupMember(uid: myUID, name: myName, state: needsApproval ? .asked : .going)
-        )
-        tell(meetups[index].hostUID,
-             needsApproval ? "\(myName) asked to join \(meetups[index].title)."
-                           : "\(myName) joined \(meetups[index].title).")
+        let me = MeetupMember(uid: myUID, name: myName, state: needsApproval ? .asked : .going)
+        meetups[index].members.append(me)
         save()
+        let message = needsApproval ? "\(myName) asked to join \(meetups[index].title)."
+                                    : "\(myName) joined \(meetups[index].title)."
+        changeOnline(meetups[index], fields: ["members"], thenTell: message, to: meetups[index].hostUID) { online in
+            // Someone else may have taken the last place, or the host cancelled.
+            guard online.status == .live, !online.isFull,
+                  !online.members.contains(where: { $0.uid == me.uid }) else { return false }
+            online.members.append(me)
+            return true
+        }
     }
 
     /// Leaves a meetup, or takes back a request.
     func leave(_ id: UUID) {
         guard let index = meetups.firstIndex(where: { $0.id == id }) else { return }
-        meetups[index].members.removeAll { $0.uid == myUID }
-        tell(meetups[index].hostUID, "\(myName) is no longer coming to \(meetups[index].title).")
+        let me = myUID
+        meetups[index].members.removeAll { $0.uid == me }
         save()
+        changeOnline(meetups[index], fields: ["members"],
+                     thenTell: "\(myName) is no longer coming to \(meetups[index].title).",
+                     to: meetups[index].hostUID) { online in
+            online.members.removeAll { $0.uid == me }
+            return true
+        }
     }
 
     // MARK: Messages inside the app
@@ -240,10 +273,16 @@ final class MeetupStore {
     func dismiss(_ notice: MeetupNotice) {
         notices.removeAll { $0.id == notice.id }
         save()
+        Task { try? await AuthService.deleteShared(in: Self.noticesCollection, id: notice.id) }
     }
 
+    /// Leaves a message for someone. They see it on their own phone too.
     private func tell(_ uid: String, _ text: String) {
-        notices.append(MeetupNotice(id: UUID(), uid: uid, text: text, date: .now))
+        let notice = MeetupNotice(id: UUID(), uid: uid, text: text, date: .now)
+        notices.append(notice)
+        save()
+        guard !Self.isSample(uid) else { return }
+        Task { try? await AuthService.saveShared(notice, in: Self.noticesCollection, id: notice.id) }
     }
 
     private func tellMembers(of meetup: Meetup, _ text: String) {
@@ -258,12 +297,98 @@ final class MeetupStore {
         meetups[index].members[member].state = state
     }
 
+    // MARK: Firebase
+
+    private static let collection = "meetups"
+    private static let noticesCollection = "notices"
+    private let unsent = UnsentChanges(key: "hawaya.hussain.unsentMeetups")
+
+    /// The sample hosts aren't real accounts, so their meetups stay on the phone.
+    private static func isSample(_ uid: String) -> Bool { uid.hasPrefix("sample-") }
+
+    /// Saves the user's new meetup online. If it fails, `refresh` tries again.
+    private func send(_ meetup: Meetup) async {
+        unsent.ids.insert(meetup.id)
+        do {
+            try await AuthService.saveShared(meetup, in: Self.collection, id: meetup.id)
+            unsent.ids.remove(meetup.id)
+        } catch {
+            print("Meetup not sent yet: \(error.localizedDescription)")
+        }
+    }
+
+    /// Makes the same change to the online copy, then leaves a message for
+    /// someone. If it isn't possible, the newest version is loaded back and
+    /// the user is told.
+    private func changeOnline(_ meetup: Meetup, fields: [String], thenTell message: String? = nil,
+                              to receiver: String = "", change: @escaping (inout Meetup) -> Bool) {
+        guard !Self.isSample(meetup.hostUID), AuthService.isFirebaseOn else {
+            if let message { tell(receiver, message) }
+            return
+        }
+        let uid = myUID
+        Task {
+            do {
+                try await AuthService.changeShared(Meetup.self, in: Self.collection, id: meetup.id,
+                                                   fields: fields, change: change)
+                if let message { tell(receiver, message) }
+            } catch {
+                await refresh()
+                notices.append(MeetupNotice(id: UUID(), uid: uid, text: "\(meetup.title) wasn't changed. \(error.localizedDescription)", date: .now))
+                save()
+            }
+        }
+    }
+
+    /// The host's answer to one person, saved online with a message for them.
+    private func changeState(_ state: MeetupMember.State, of member: MeetupMember, in meetup: Meetup, message: String) {
+        changeOnline(meetup, fields: ["members"], thenTell: message, to: member.uid) { online in
+            guard let index = online.members.firstIndex(where: { $0.uid == member.uid }),
+                  state != .going || !online.isFull else { return false }
+            online.members[index].state = state
+            return true
+        }
+    }
+
+    /// Loads the live meetups and the user's own from Firebase (the admin gets
+    /// all of them), and the user's messages. With no internet nothing changes.
+    func refresh() async {
+        let uid = myUID
+        for meetup in meetups where meetup.hostUID == uid && unsent.ids.contains(meetup.id) {
+            await send(meetup)
+        }
+        guard let online = try? await loadOnline(for: uid), uid == myUID else { return }
+        // Keep the samples, and anything still waiting to be sent.
+        let waiting = unsent.ids
+        let kept = meetups.filter { Self.isSample($0.hostUID) || waiting.contains($0.id) }
+        meetups = kept + online.filter { !waiting.contains($0.id) }
+
+        if let messages = try? await AuthService.loadShared(MeetupNotice.self, in: Self.noticesCollection, where: "uid", is: uid),
+           uid == myUID {
+            notices = messages
+        }
+        syncWithAdmin()
+    }
+
+    private func loadOnline(for uid: String) async throws -> [Meetup] {
+        if UserSession.shared.role == .admin {
+            return try await AuthService.loadShared(Meetup.self, in: Self.collection)
+        }
+        let live = try await AuthService.loadShared(Meetup.self, in: Self.collection,
+                                                    where: "status", is: Meetup.Status.live.rawValue)
+        let mine = try await AuthService.loadShared(Meetup.self, in: Self.collection, where: "hostUID", is: uid)
+        return mine + live.filter { $0.hostUID != uid }
+    }
+
     // MARK: The admin's queue (Isa's F10)
 
-    /// Copies the admin's decisions back to the meetups. Called whenever a
-    /// meetup screen opens. The queue is empty again after the app restarts,
-    /// so meetups that are still waiting are sent again.
+    /// Copies the admin's decisions back to the meetups. Called after every
+    /// decision and whenever a meetup screen opens. The queue is empty again
+    /// after the app restarts, so meetups that are still waiting are sent again.
     func syncWithAdmin() {
+        // Decided on another phone, or cancelled: it doesn't wait here any more.
+        for id in queueItemIDs.keys where meetup(id)?.status != .pending { removeFromAdmin(id) }
+
         for index in meetups.indices where meetups[index].status == .pending {
             let meetup = meetups[index]
             guard let itemID = queueItemIDs[meetup.id],
@@ -276,14 +401,27 @@ final class MeetupStore {
                 break
             case .approved:
                 meetups[index].status = .live
-                tell(meetup.hostUID, "\(meetup.title) was approved and is now live.")
+                queueItemIDs[meetup.id] = nil
+                shareDecision(on: meetups[index], message: "\(meetup.title) was approved and is now live.")
             case .rejected:
                 meetups[index].status = .rejected
                 meetups[index].rejectionReason = item.rejectionReason
-                tell(meetup.hostUID, "\(meetup.title) wasn't approved. Open it to see why and send it again.")
+                queueItemIDs[meetup.id] = nil
+                shareDecision(on: meetups[index],
+                              message: "\(meetup.title) wasn't approved. Open it to see why and send it again.")
             }
         }
         save()
+    }
+
+    /// Saves the admin's decision online and tells the host.
+    private func shareDecision(on meetup: Meetup, message: String) {
+        changeOnline(meetup, fields: ["status", "rejectionReason"], thenTell: message, to: meetup.hostUID) { online in
+            guard online.status == .pending else { return false }
+            online.status = meetup.status
+            online.rejectionReason = meetup.rejectionReason
+            return true
+        }
     }
 
     private func sendToAdmin(_ meetup: Meetup) {

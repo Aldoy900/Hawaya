@@ -54,6 +54,7 @@ struct ProviderListings: View {
         .background(Color.pearl.ignoresSafeArea())
         .foregroundStyle(Color.ink)
         .preferredColorScheme(.light)
+        .refreshable { await SharedData.refresh() }
     }
 
     private var header: some View {

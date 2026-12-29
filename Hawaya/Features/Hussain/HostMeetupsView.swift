@@ -48,6 +48,7 @@ struct HostMeetupsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .refreshable { await store.refresh() }
         }
         .background(Color.hawayaBackground)
         .navigationTitle("My meetups")
@@ -59,6 +60,7 @@ struct HostMeetupsView: View {
         .sheet(isPresented: $showForm) { MeetupFormView() }
         .navigationDestination(item: $openedID) { id in ManageMeetupView(meetupID: id) }
         .onAppear { store.syncWithAdmin() }
+        .task { await store.refresh() }
     }
 
     /// Rejected meetups stay under Pending, because the host still has to act on them.
