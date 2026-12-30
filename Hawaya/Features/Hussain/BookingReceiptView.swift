@@ -5,6 +5,7 @@
 //  One booking: its status and receipt. Sprint 4 adds the QR code for
 //  checking in, Add to Calendar, changing the booking, and cancelling it with
 //  a confirmation and a simulated refund.
+//  Final app: the QR code holds normal text, so any phone's camera can read it.
 //
 
 import SwiftUI
@@ -67,8 +68,10 @@ struct BookingReceiptView: View {
 
     private func checkInCard(_ booking: Booking) -> some View {
         VStack(spacing: 12) {
-            QRCodeView(text: "hawaya-booking:\(booking.paymentReference)")
+            QRCodeView(text: qrText(booking))
                 .frame(width: 180, height: 180)
+                .padding(16)               // scanners need an empty white border
+                .background(Color.white)
                 .accessibilityLabel("Check-in QR code for \(booking.paymentReference)")
             Text("Show this code when you arrive")
                 .font(.headline)
@@ -87,6 +90,17 @@ struct BookingReceiptView: View {
         }
         .frame(maxWidth: .infinity)
         .hawayaCard()
+    }
+
+    /// What a camera shows after scanning the code. It is normal text: the old
+    /// "hawaya-booking:" looked like a link that no app could open.
+    private func qrText(_ booking: Booking) -> String {
+        """
+        Hawaya booking \(booking.paymentReference)
+        \(booking.activityTitle)
+        \(booking.start.formatted(.dateTime.day().month(.abbreviated).year()))
+        People: \(booking.people)
+        """
     }
 
     // MARK: - Receipt
