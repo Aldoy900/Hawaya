@@ -50,7 +50,13 @@ struct RootTabView: View {
                 let messages = await bookingStore.loadProviderCancellations()
                     + SharedReviewStore.shared.newlyHiddenMessages()
                 if !messages.isEmpty { news = messages.joined(separator: "\n\n") }
+                await FriendStore.shared.refresh()
+                await FriendStore.shared.update(bookingStore.bookings)
             }
+        }
+        // Friends see a new, changed or cancelled booking straight away.
+        .onChange(of: bookingStore.bookings) { _, latest in
+            Task { await FriendStore.shared.update(latest) }
         }
         .alert("News about your activities", isPresented: Binding(
             get: { news != nil },

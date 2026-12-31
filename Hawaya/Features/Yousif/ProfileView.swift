@@ -8,6 +8,7 @@
 //  Sprint 4: Saved activities, and an Account section with change password
 //  and delete account. The demo-only "Switch role" picker is removed: a
 //  user's role now only comes from sign-up (or an admin setting it in Firestore).
+//  Final app: Friends, to follow each other with a code.
 //
 
 import SwiftUI
@@ -71,6 +72,7 @@ struct ProfileView: View {
                         LabeledContent("Saved activities", value: "\(session.savedTitles.count)")
                     }
                     NavigationLink("My reviews") { MyReviewsView() }
+                    NavigationLink("Friends") { FriendsView() }
                     NavigationLink("Payment methods") { PaymentMethodsView() }   // Hussain's saved cards (Sprint 4)
                 }
             }

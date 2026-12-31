@@ -191,7 +191,7 @@ enum AuthService {
                 let db = Firestore.firestore()
                 // What they shared with other people goes too.
                 let shared = [("bookings", "uid"), ("listings", "ownerUID"), ("meetups", "hostUID"), ("notices", "uid"),
-                              ("reviews", "uid"), ("reports", "reporterUID")]
+                              ("reviews", "uid"), ("reports", "reporterUID"), ("friendFeeds", "uid")]
                 for (collection, field) in shared {
                     let mine = try? await db.collection(collection).whereField(field, isEqualTo: uid).getDocuments()
                     for document in mine?.documents ?? [] {
@@ -414,15 +414,20 @@ enum AuthService {
         return LocalStore.bookings.values.filter(matches)
     }
 
-    // MARK: Things everyone shares (listings F9, meetups and messages F6, reviews and reports F8)
+    // MARK: Things everyone shares (listings F9, meetups and messages F6, reviews and reports F8, friends F2)
 
     /// Saves one item as a document, replacing the older copy.
     static func saveShared<Item: Encodable>(_ item: Item, in collection: String, id: UUID) async throws {
+        try await saveShared(item, in: collection, key: id.uuidString)
+    }
+
+    /// The same, for a document whose name isn't a UUID, like a friend code.
+    static func saveShared<Item: Encodable>(_ item: Item, in collection: String, key: String) async throws {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
             do {
                 let data = try Firestore.Encoder().encode(item)
-                try await Firestore.firestore().collection(collection).document(id.uuidString).setData(data)
+                try await Firestore.firestore().collection(collection).document(key).setData(data)
             } catch {
                 throw friendly(error)
             }
@@ -442,6 +447,22 @@ enum AuthService {
                 if let field { query = query.whereField(field, isEqualTo: value) }
                 let snapshot = try await query.getDocuments()
                 return snapshot.documents.compactMap { try? Firestore.Decoder().decode(Item.self, from: $0.data()) }
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        throw HawayaAuthError(message: "Firebase is not set up yet.")
+    }
+
+    /// Loads one document by its name. Nil if there isn't one.
+    static func loadOne<Item: Decodable>(_ type: Item.Type, in collection: String, key: String) async throws -> Item? {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let document = try await Firestore.firestore().collection(collection).document(key).getDocument()
+                guard let data = document.data() else { return nil }
+                return try Firestore.Decoder().decode(Item.self, from: data)
             } catch {
                 throw friendly(error)
             }
@@ -482,10 +503,14 @@ enum AuthService {
     }
 
     static func deleteShared(in collection: String, id: UUID) async throws {
+        try await deleteShared(in: collection, key: id.uuidString)
+    }
+
+    static func deleteShared(in collection: String, key: String) async throws {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
             do {
-                try await Firestore.firestore().collection(collection).document(id.uuidString).delete()
+                try await Firestore.firestore().collection(collection).document(key).delete()
             } catch {
                 throw friendly(error)
             }
