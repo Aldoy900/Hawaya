@@ -291,6 +291,10 @@ final class AdminQueueStore {
             guard item.status == .pending, let reportID = item.reportID else { return false }
             return !waiting.contains { $0.id == reportID }   // decided on another phone
         }
+        // The sample report is in Firebase too, so its copy on this phone goes.
+        if ActivityStore.shared.isOnline {
+            items.removeAll { $0.kind == .reports && $0.reportID == nil }
+        }
         for report in waiting {
             if let item = items.first(where: { $0.reportID == report.id }) {
                 if item.status != .pending { await shareDecision(on: item) }   // wasn't saved online

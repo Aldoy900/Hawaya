@@ -86,7 +86,7 @@ struct ActivityMapView: View {
     @State private var session = UserSession.shared
 
     /// Every hobby on the map, for the filter chips.
-    private let allHobbies = Set(SampleData.activities.map(\.hobby)).sorted()
+    private var allHobbies: [String] { Set(SampleData.activities.map(\.hobby)).sorted() }
 
     /// Keeps only nearby activities and sorts them nearest first.
     private var nearby: [(activity: Activity, distance: CLLocationDistance)] {

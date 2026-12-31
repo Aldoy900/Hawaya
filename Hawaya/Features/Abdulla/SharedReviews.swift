@@ -32,6 +32,19 @@ struct PublicReview: Identifiable, Codable {
     var status: Status = .shown
     var hiddenReason: String?
 
+    /// A sample review, uploaded once with the starter data.
+    init(id: UUID, author: String, activity: Activity, stars: Int, text: String, date: Date) {
+        self.id = id
+        uid = StarterData.uid
+        self.author = author
+        activityTitle = activity.title
+        provider = activity.provider
+        self.stars = stars
+        tags = []
+        self.text = text
+        self.date = date
+    }
+
     /// The shared copy of a review. `old` is the copy already in Firebase, if
     /// there is one: editing a review keeps the reply and the admin's decision.
     init(_ review: Review, uid: String, replacing old: PublicReview?) {
@@ -93,7 +106,8 @@ final class SharedReviewStore {
             .sorted { $0.date > $1.date }
             .map { CommunityReview(id: $0.id.uuidString, author: $0.author, activityTitle: $0.activityTitle,
                                    stars: $0.stars, text: $0.text, date: $0.date, sharedID: $0.id, reply: $0.reply) }
-        // A sample can only be hidden on this phone, so it is found by its text.
+        // The samples are in Firebase too. The copies in the app are only for no internet.
+        if ActivityStore.shared.isOnline { return online }
         let samples = CommunityReview.samples.filter { !AdminQueueStore.shared.isHidden(reviewText: $0.text) }
         return online + samples
     }

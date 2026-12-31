@@ -5,8 +5,7 @@
 //  The data behind meetups. A host creates a meetup, the admin reviews it in
 //  Isa's queue, and explorers join it (or ask to join) once it is live.
 //  Final app: meetups and messages are shared through Firebase, so people on
-//  different phones see each other's changes. A copy stays on the phone. The
-//  sample meetups are only on the phone.
+//  different phones see each other's changes. A copy stays on the phone.
 //
 
 import Foundation
@@ -303,7 +302,7 @@ final class MeetupStore {
     private static let noticesCollection = "notices"
     private let unsent = UnsentChanges(key: "hawaya.hussain.unsentMeetups")
 
-    /// The sample hosts aren't real accounts, so their meetups stay on the phone.
+    /// The sample hosts aren't real accounts, so nobody reads their messages.
     private static func isSample(_ uid: String) -> Bool { uid.hasPrefix("sample-") }
 
     /// Saves the user's new meetup online. If it fails, `refresh` tries again.
@@ -322,7 +321,8 @@ final class MeetupStore {
     /// the user is told.
     private func changeOnline(_ meetup: Meetup, fields: [String], thenTell message: String? = nil,
                               to receiver: String = "", change: @escaping (inout Meetup) -> Bool) {
-        guard !Self.isSample(meetup.hostUID), AuthService.isFirebaseOn else {
+        let isOnline = ActivityStore.shared.isOnline || !Self.isSample(meetup.hostUID)
+        guard isOnline, AuthService.isFirebaseOn else {
             if let message { tell(receiver, message) }
             return
         }
@@ -358,10 +358,12 @@ final class MeetupStore {
             await send(meetup)
         }
         guard let online = try? await loadOnline(for: uid), uid == myUID else { return }
-        // Keep the samples, and anything still waiting to be sent.
+        // Keep anything still waiting to be sent, and the samples if they aren't in Firebase.
         let waiting = unsent.ids
-        let kept = meetups.filter { Self.isSample($0.hostUID) || waiting.contains($0.id) }
+        let hasStarterData = ActivityStore.shared.isOnline
+        let kept = meetups.filter { waiting.contains($0.id) || (Self.isSample($0.hostUID) && !hasStarterData) }
         meetups = kept + online.filter { !waiting.contains($0.id) }
+        repeatWeekly()
 
         if let messages = try? await AuthService.loadShared(MeetupNotice.self, in: Self.noticesCollection, where: "uid", is: uid),
            uid == myUID {
@@ -470,8 +472,12 @@ final class MeetupStore {
         } else {
             meetups = Self.samples()
         }
-        // The sample meetups happen every week, so there is always one to find.
-        for index in meetups.indices where meetups[index].hostUID.hasPrefix("sample-") {
+        repeatWeekly()
+    }
+
+    /// The sample meetups happen every week, so there is always one to find.
+    private func repeatWeekly() {
+        for index in meetups.indices where StarterData.isMeetup(meetups[index].id) {
             while meetups[index].isPast {
                 meetups[index].start = Calendar.current.date(byAdding: .day, value: 7, to: meetups[index].start)!
             }
@@ -480,7 +486,7 @@ final class MeetupStore {
 
     // MARK: Sample meetups
 
-    private static func samples() -> [Meetup] {
+    static func samples() -> [Meetup] {
         func date(_ days: Int, _ hour: Int) -> Date {
             let day = Calendar.current.date(byAdding: .day, value: days, to: .now)!
             return Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
@@ -489,19 +495,19 @@ final class MeetupStore {
             names.map { MeetupMember(uid: "sample-" + $0, name: $0, state: .going) }
         }
         return [
-            Meetup(id: UUID(), hostUID: "sample-mariam", hostName: "Mariam Hassan",
+            Meetup(id: StarterData.id(.meetup, 0), hostUID: "sample-mariam", hostName: "Mariam Hassan",
                    title: "Morning walk at Arad Fort", hobby: "Hiking",
                    about: "An easy 4 km walk around the bay, then karak nearby. All levels are welcome.",
                    start: date(3, 7), placeName: "Arad Fort car park",
                    latitude: 26.2527, longitude: 50.6270, maxPeople: 15, needsApproval: false,
                    status: .live, members: people(["Sara", "Ahmed", "Layla"])),
-            Meetup(id: UUID(), hostUID: "sample-yusuf", hostName: "Yusuf Ebrahim",
+            Meetup(id: StarterData.id(.meetup, 1), hostUID: "sample-yusuf", hostName: "Yusuf Ebrahim",
                    title: "Sketching at Bab Al Bahrain", hobby: "Painting",
                    about: "Bring a sketchbook and draw the old souq together. A small group, so I approve people first.",
                    start: date(5, 16), placeName: "Bab Al Bahrain",
                    latitude: 26.2337, longitude: 50.5756, maxPeople: 8, needsApproval: true,
                    status: .live, members: people(["Noora", "Khalid"])),
-            Meetup(id: UUID(), hostUID: "sample-fatima", hostName: "Fatima Ali",
+            Meetup(id: StarterData.id(.meetup, 2), hostUID: "sample-fatima", hostName: "Fatima Ali",
                    title: "Friendly padel doubles", hobby: "Padel",
                    about: "A relaxed doubles game for beginners. Rackets can be borrowed at the club.",
                    start: date(4, 19), placeName: "Budaiya Padel Club",

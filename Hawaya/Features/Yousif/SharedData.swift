@@ -2,8 +2,8 @@
 //  SharedData.swift
 //  Hawaya · Owner: Yousif Aldoy (202404213) · Final app · Linking (F6, F9, F10)
 //
-//  Loads what everyone shares from Firebase: providers' listings (F9) and
-//  meetups (F6) and reviews (F8). It runs each time the app opens and on pull to refresh.
+//  Loads what everyone shares from Firebase: activities (F2), providers'
+//  listings (F9), meetups (F6) and reviews (F8). It runs each time the app opens and on pull to refresh.
 //  With no internet, the copies on the phone are used.
 //
 
@@ -11,6 +11,8 @@ import Foundation
 
 enum SharedData {
     static func refresh() async {
+        await StarterData.uploadIfNeeded()      // only does something for the first admin
+        await ActivityStore.shared.refresh()
         await ListingStore.shared.refresh()
         if UserSession.shared.role == .admin {
             AdminQueueStore.shared.matchListings()
