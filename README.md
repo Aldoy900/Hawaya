@@ -26,6 +26,10 @@ Built with SwiftUI for iOS 26 or later, in Xcode 26.6 or 27. Accounts and profil
 - `Hawaya/Shared` holds the data types, sample data, colours and buttons that everyone uses. Only Yousif changes these files.
 - `Hawaya/Features/<Name>` holds each member's own screens. Each member only edits their own folder.
 
+## Photos
+
+The activity photos in `Hawaya/Assets.xcassets/Activities` were made with Google Gemini (AI) for this project. They don't show real people or places.
+
 ## Team rules
 
 - Work on your own branch, for example `sprint2-hussain-booking-logic`.

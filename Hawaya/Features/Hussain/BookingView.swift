@@ -156,11 +156,9 @@ struct BookingView: View {
     /// Which activity is being booked, and its price.
     private var activityHeader: some View {
         HStack(spacing: 14) {
-            Image(systemName: activity.symbol)
-                .font(.title2)
-                .foregroundStyle(Color.hawayaInk)
-                .frame(width: 56, height: 56)
-                .background(Color(hex: activity.colorHex), in: RoundedRectangle(cornerRadius: 14))
+            ActivityPhoto(activity: activity)
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 2) {
                 Text(activity.title)
                     .font(.headline)

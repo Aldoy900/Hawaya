@@ -7,6 +7,7 @@
 //  Final app (Yousif): the heart uses the Saved list (F2), reviews come from
 //  Abdulla's F8, and Book now is on this screen, so it works from the map too.
 //  The provider's name opens their page, and See all opens the full reviews list.
+//  A photo of the activity is at the top.
 //  Requires iOS 17+.
 //
 
@@ -39,6 +40,9 @@ struct ActivityDetailsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                ActivityPhoto(activity: activity, iconSize: 60)
+                    .frame(height: 210)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
                 header
                 facts
                 aboutSection
@@ -106,12 +110,6 @@ struct ActivityDetailsView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: activity.mapIcon)
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(Color.hawayaTeal)
-                .frame(width: 72, height: 72)
-                .background(Color.hawayaTeal.opacity(0.12), in: RoundedRectangle(cornerRadius: 20))
-
             VStack(alignment: .leading, spacing: 4) {
                 Text(activity.mapTitle)
                     .font(.title2.weight(.bold))
