@@ -136,6 +136,19 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.uid);
     }
 
+    // What a user shares with friends. The document's name is their secret friend
+    // code: it can be opened with the code, but the codes can't be listed.
+    match /friendFeeds/{code} {
+      allow get: if request.auth != null;
+      allow list: if isOwner(resource.data.uid);
+      allow create: if isOwner(request.resource.data.uid)
+        && request.resource.data.code == code && code.size() == 8;
+      allow update: if isOwner(resource.data.uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.code == code;
+      allow delete: if isOwner(resource.data.uid);
+    }
+
     // Reports about reviews: anyone can send one, only an admin decides.
     match /reports/{id} {
       allow read: if isOwner(resource.data.reporterUID) || isAdmin();

@@ -23,11 +23,12 @@ Read `README.md` (team, features, folders) and `FIREBASE.md` (Firebase setup and
 - **Keep Firebase code in `Hawaya/Features/Yousif/AuthService.swift`**, the only file that talks to Firebase. Don't import Firebase in other files, and don't call `FirebaseApp.configure()` again.
 - **Get the signed-in user from `UserSession.shared`**: `uid`, `name`, `email`, `role`, `interests`, `governorate`, and `vendor` for providers.
 - **Firestore collections:**
-  - `users/{uid}`: name, email, role, interests, governorate, and the user's own lists (`bookings`, `reviews`, `hobbyLog`)
+  - `users/{uid}`: name, email, role, interests, governorate, and the user's own lists (`bookings`, `reviews`, `hobbyLog`, `following`)
   - `vendors/{uid}`: business details, plus a `status` of `pending`, `approved` or `rejected`
   - `bookings/{id}`: uid, userName, activityTitle, provider, start, people, status, cancelReason (only if the provider cancelled)
   - `places/{id}`: how many places a booking takes (`PlaceRecord`, no name). Same id as the booking
   - `listings/{id}`: a provider's `Listing`, with `ownerUID` and `status` (`Live`, `Pending`, `Drafts`). Sample listings have no `ownerUID` and stay on the phone.
+  - `friendFeeds/{code}`: what a user shares with friends (`FriendFeed`). The document's name is their secret friend code
   - `meetups/{id}`: a `Meetup` with its members. `notices/{id}`: a message for one user (`uid`, `text`, `date`)
   - `reviews/{id}`: a `PublicReview` everyone can read, with `status` (`shown`, `hidden`), the admin's `hiddenReason` and the provider's `reply`. `reports/{id}`: a `ReviewReport` for the admin
   - The rules are in `firestore.rules`. A new collection needs new rules, published by hand in the Firebase console.
