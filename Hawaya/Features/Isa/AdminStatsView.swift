@@ -53,6 +53,7 @@ struct AdminStatsView: View {
                 queueCard
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .foregroundStyle(Color.hawayaInk)

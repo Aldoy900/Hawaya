@@ -12,16 +12,23 @@ import SwiftUI
 struct AuthHeader: View {
     let title: String
     let subtitle: String
-    var icon: String = "sparkles"
+    /// An SF Symbol for this screen. Without one, the app's logo is shown.
+    var icon: String? = nil
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(Color.hawayaSand)
-                .frame(width: 64, height: 64)
-                .background(Color.hawayaTeal, in: RoundedRectangle(cornerRadius: 16))
-                .accessibilityHidden(true)
+            Group {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(Color.hawayaSand)
+                } else {
+                    Image("Logo").resizable().scaledToFit().padding(10)
+                }
+            }
+            .frame(width: 64, height: 64)
+            .background(Color.hawayaTealFill, in: RoundedRectangle(cornerRadius: 16))
+            .accessibilityHidden(true)
             Text(title)
                 .font(.largeTitle.bold())
                 .foregroundStyle(Color.hawayaInk)
@@ -104,7 +111,8 @@ struct AuthField: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
         case .email:
-            TextField("name@example.com", text: $text)
+            // Verbatim, or SwiftUI turns the example address into a blue link.
+            TextField(text: $text, prompt: Text(verbatim: "name@example.com")) { Text(label) }
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)

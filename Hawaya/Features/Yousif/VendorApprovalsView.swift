@@ -54,6 +54,7 @@ struct VendorApprovalsView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .overlay { if isLoading && requests.isEmpty { ProgressView() } }

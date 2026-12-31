@@ -14,6 +14,7 @@ import SwiftUI
 struct AppRootView: View {
     @State private var session = UserSession.shared
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showSplash = true
 
     var body: some View {
         Group {
@@ -35,6 +36,13 @@ struct AppRootView: View {
             }
         }
         .animation(.default, value: session.stage)
+        .overlay {
+            if showSplash { SplashView().transition(.opacity) }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1.2))
+            withAnimation { showSplash = false }
+        }
         // Each time the app opens, check if an admin suspended this account.
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active {

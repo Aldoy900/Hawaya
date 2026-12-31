@@ -87,6 +87,8 @@ struct ProfileView: View {
                 Button("Sign out", role: .destructive) { askSignOut = true }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.hawayaBackground)
         .navigationTitle("Profile")
         .sheet(isPresented: $editingInterests) {
             NavigationStack { OnboardingView(isEditing: true) }

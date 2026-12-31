@@ -2,28 +2,11 @@
 //  ProviderListings.swift
 //  Hawaya · Owner: Isa Althawadi (202300386)//
 //  Sprint 1: Layout of the "My Listings" Screen with Live, Pending and Drafts Tabs.
+//  Final app: the colours come from Shared/Theme.swift, so this screen has a dark mode too.
 //  Final app (Yousif): shows the signed-in provider's business name and listings, and real dates in the Today card.
 //
 
 import SwiftUI
-
-// MARK: - Colors (Hawaya style guide)
-
-extension Color {
-    init(hex: UInt) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255,
-                  green: Double((hex >> 8) & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
-    }
-
-    static let seaTeal = Color(hex: 0x0E6B66)   // Primary, buttons
-    static let tealTint = Color(hex: 0xE2EFED)  // Secondary buttons
-    static let sand = Color(hex: 0xF2C98A)      // Logo, badges
-    static let pearl = Color(hex: 0xF4F1EC)     // Background
-    static let ink = Color(hex: 0x1D1B18)       // Text
-    static let stone = Color(hex: 0x5F5A52)     // Secondary text
-    static let error = Color(hex: 0xB42318)     // Errors only
-}
 
 // MARK: - Screen
 
@@ -41,7 +24,7 @@ struct ProviderListings: View {
                 if shown.isEmpty {
                     Text("No \(selected.rawValue.lowercased()) listings yet")
                         .font(.subheadline)
-                        .foregroundStyle(Color.stone)
+                        .foregroundStyle(Color.hawayaMuted)
                         .frame(maxWidth: .infinity, minHeight: 80)
                 }
                 ForEach(shown) { listing in
@@ -50,10 +33,10 @@ struct ProviderListings: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            .readableWidth()
         }
-        .background(Color.pearl.ignoresSafeArea())
-        .foregroundStyle(Color.ink)
-        .preferredColorScheme(.light)
+        .background(Color.hawayaBackground.ignoresSafeArea())
+        .foregroundStyle(Color.hawayaInk)
         .refreshable { await SharedData.refresh() }
     }
 
@@ -62,7 +45,7 @@ struct ProviderListings: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.businessName.uppercased())
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.stone)
+                    .foregroundStyle(Color.hawayaMuted)
                 Text("My Listings")
                     .font(.largeTitle.bold())
             }
@@ -77,7 +60,7 @@ struct ProviderListings: View {
                     .font(.title2)
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(Color.seaTeal, in: Circle())
+                    .background(Color.hawayaTealFill, in: Circle())
             }
             .accessibilityLabel("Add listing")
         }
@@ -96,7 +79,7 @@ struct ProviderListings: View {
                         .background {
                             if selected == status {
                                 RoundedRectangle(cornerRadius: 10)
-                                    .fill(.white.opacity(0.9))
+                                    .fill(Color.hawayaSurface)
                                     .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
                             }
                         }
@@ -107,7 +90,7 @@ struct ProviderListings: View {
             }
         }
         .padding(3)
-        .background(.black.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.hawayaDisabled, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -169,7 +152,7 @@ struct TodayCard: View {
         }
         .foregroundStyle(.white)
         .padding(16)
-        .background(Color.seaTeal, in: RoundedRectangle(cornerRadius: 22))
+        .background(Color.hawayaTealFill, in: RoundedRectangle(cornerRadius: 22))
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
@@ -189,14 +172,9 @@ struct ListingCard: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(listing.tint)
+                ActivityPhoto(listing: listing)
                     .frame(width: 70, height: 70)
-                    .overlay {
-                        PotShape()
-                            .stroke(Color.ink, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                            .frame(width: 14, height: 18)
-                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(listing.title)
@@ -207,14 +185,14 @@ struct ListingCard: View {
                         Text(listing.status.badge)
                     }
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.seaTeal)
+                    .foregroundStyle(Color.hawayaTeal)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(Color.seaTeal.opacity(0.1), in: Capsule())
+                    .background(Color.hawayaTeal.opacity(0.1), in: Capsule())
 
                     Text(listing.detail)
                         .font(.footnote)
-                        .foregroundStyle(Color.stone)
+                        .foregroundStyle(Color.hawayaMuted)
                 }
                 Spacer(minLength: 0)
             }
@@ -239,7 +217,7 @@ struct ListingCard: View {
             }
         }
         .padding(16)
-        .background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 22))
+        .background(Color.hawayaSurface, in: RoundedRectangle(cornerRadius: 22))
     }
 
     private func actionButton<Destination: View>(
@@ -252,28 +230,9 @@ struct ListingCard: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(.black.opacity(0.06), in: Capsule())
+                .background(Color.primary.opacity(0.07), in: Capsule())
         }
         .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Pot icon
-
-struct PotShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * w, y: rect.minY + y * h)
-        }
-        var path = Path()
-        path.move(to: p(0.15, 0))
-        path.addLine(to: p(0.85, 0))
-        path.addQuadCurve(to: p(0.8, 1), control: p(1.15, 0.5))
-        path.addLine(to: p(0.2, 1))
-        path.addQuadCurve(to: p(0.15, 0), control: p(-0.15, 0.5))
-        path.closeSubpath()
-        return path
     }
 }
 

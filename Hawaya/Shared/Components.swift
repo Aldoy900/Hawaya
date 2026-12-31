@@ -24,7 +24,7 @@ struct Chip: View {
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
             .foregroundStyle(isOn ? Color.white : Color.hawayaInk)
-            .background(isOn ? Color.hawayaTeal : Color.white, in: Capsule())
+            .background(isOn ? Color.hawayaTealFill : Color.hawayaSurface, in: Capsule())
             .overlay(Capsule().stroke(isOn ? Color.clear : Color.hawayaBorder, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
@@ -78,20 +78,37 @@ struct FlowLayout: Layout {
 /// provider's listing gets one too. A hobby with no photo shows its icon instead.
 /// Give it a size with `.frame(...)`, then round the corners with `.clipShape(...)`.
 struct ActivityPhoto: View {
-    let activity: Activity
-    var iconSize: CGFloat = 22
+    let hobby: String
+    let symbol: String
+    let colorHex: String
+    let iconSize: CGFloat
+
+    init(activity: Activity, iconSize: CGFloat = 22) {
+        hobby = activity.hobby
+        symbol = activity.symbol
+        colorHex = activity.colorHex
+        self.iconSize = iconSize
+    }
+
+    /// For a provider's listing, which has no icon of its own.
+    init(listing: Listing) {
+        hobby = listing.hobby
+        symbol = "sparkles"
+        colorHex = listing.colorHex
+        iconSize = 22
+    }
 
     var body: some View {
-        Color(hex: activity.colorHex)
+        Color(hex: colorHex)
             .overlay {
-                if let photo = UIImage(named: activity.hobby) {
+                if let photo = UIImage(named: hobby) {
                     Image(uiImage: photo)
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Image(systemName: activity.symbol)
+                    Image(systemName: symbol)
                         .font(.system(size: iconSize))
-                        .foregroundStyle(Color.hawayaInk)
+                        .foregroundStyle(Color.hawayaDarkInk)
                 }
             }
             .clipped()
@@ -109,7 +126,7 @@ struct TagPill: View {
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color(hex: "E9E4DB"), in: Capsule())
-            .foregroundStyle(Color(hex: "3E3A34"))
+            .background(Color.hawayaDisabled, in: Capsule())
+            .foregroundStyle(Color.hawayaInk)
     }
 }

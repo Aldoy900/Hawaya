@@ -38,7 +38,7 @@ Read `README.md` (team, features, folders) and `FIREBASE.md` (Firebase setup and
 ## Code style
 
 - SwiftUI with `@Observable` stores, injected with `.environment(...)`. `SWIFT_DEFAULT_ACTOR_ISOLATION` is `MainActor`.
-- Use the colours and button styles in `Hawaya/Shared/Theme.swift` (`Color.hawaya…`, `.hawayaPrimary`, `.hawayaSecondary`), not hard-coded hex values.
+- Use the colours and button styles in `Hawaya/Shared/Theme.swift` (`Color.hawaya…`, `.hawayaPrimary`, `.hawayaSecondary`), not hard-coded hex values. They have a light and a dark version. Use `.hawayaTealFill` behind white text.
 - Every file starts with a header comment naming the file, the owner, the sprint and the feature.
 - Keep code simple and readable: students have to explain every line to their tutor.
 

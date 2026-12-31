@@ -50,6 +50,7 @@ struct ActivityDetailsView: View {
                 reviewsSection
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .task { await bookingStore.refreshPlaces(for: activity) }
@@ -215,7 +216,8 @@ struct ActivityDetailsView: View {
                         .foregroundStyle(Color.hawayaTeal)
                     Text(slot.start.formatted(date: .abbreviated, time: .shortened))
                     Spacer()
-                    Text("\(bookingStore.placesLeft(in: slot)) places left")
+                    let left = bookingStore.placesLeft(in: slot)
+                    Text(left == 1 ? "1 place left" : "\(left) places left")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

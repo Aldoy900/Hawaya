@@ -49,6 +49,7 @@ struct VerifyEmailView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .toolbar {

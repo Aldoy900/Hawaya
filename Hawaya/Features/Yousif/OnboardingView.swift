@@ -44,6 +44,7 @@ struct OnboardingView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .safeAreaInset(edge: .bottom) {

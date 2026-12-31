@@ -121,6 +121,7 @@ struct DiscoverView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
+            .readableWidth(1100)
         }
         .background(Color.hawayaBackground)
         .navigationTitle("Discover")
@@ -190,15 +191,18 @@ struct DiscoverView: View {
     private func section(_ title: String, activities: [Activity]) -> some View {
         if !activities.isEmpty {
             Text(title).font(.title2.bold())
-            ForEach(activities) { activity in
-                ActivityCard(
-                    activity: activity,
-                    isSaved: session.isSaved(activity),
-                    onToggleSave: { session.toggleSaved(activity) }
-                )
-                .onTapGesture { selected = activity }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { selected = activity }
+            // One column on an iPhone, two or three on an iPad.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 20)], spacing: 20) {
+                ForEach(activities) { activity in
+                    ActivityCard(
+                        activity: activity,
+                        isSaved: session.isSaved(activity),
+                        onToggleSave: { session.toggleSaved(activity) }
+                    )
+                    .onTapGesture { selected = activity }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { selected = activity }
+                }
             }
         }
     }

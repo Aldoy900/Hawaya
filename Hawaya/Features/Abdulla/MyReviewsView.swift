@@ -44,7 +44,7 @@ struct MyReviewsView: View {
                 List {
                     Section {
                         RatingSummary()
-                            .listRowBackground(Color.white)
+                            .listRowBackground(Color.hawayaSurface)
                     }
                     Section("Tap a review to edit it") {
                         ForEach(store.reviews) { review in
@@ -54,7 +54,7 @@ struct MyReviewsView: View {
                                 ReviewRow(review: review)
                             }
                             .buttonStyle(.plain)
-                            .listRowBackground(Color.white)
+                            .listRowBackground(Color.hawayaSurface)
                         }
                         .onDelete { offsets in
                             offsetsToDelete = offsets

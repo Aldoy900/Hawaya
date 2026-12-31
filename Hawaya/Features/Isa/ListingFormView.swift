@@ -101,7 +101,7 @@ struct ListingFormView: View {
                 if isTitleLocked {
                     Text("The title can't be changed while the listing is live, because people's bookings use it.")
                         .font(.footnote)
-                        .foregroundStyle(Color.stone)
+                        .foregroundStyle(Color.hawayaMuted)
                 }
 
                 field("Price per person (BD)", error: showErrors ? priceError : nil) {
@@ -122,7 +122,7 @@ struct ListingFormView: View {
                 if case .add = mode {
                     Text("New listings are saved as Pending until an admin approves them.")
                         .font(.footnote)
-                        .foregroundStyle(Color.stone)
+                        .foregroundStyle(Color.hawayaMuted)
                 }
 
                 Button(saveTitle) { save() }
@@ -142,10 +142,11 @@ struct ListingFormView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.pearl.ignoresSafeArea())
-        .foregroundStyle(Color.ink)
+        .background(Color.hawayaBackground.ignoresSafeArea())
+        .foregroundStyle(Color.hawayaInk)
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Delete this listing?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -260,7 +261,7 @@ struct ListingFormView: View {
             content()
                 .padding(.horizontal, 16)
                 .frame(minHeight: 52)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+                .background(Color.hawayaSurface, in: RoundedRectangle(cornerRadius: 16))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16)
                         .stroke(error == nil ? Color.hawayaBorder : Color.hawayaError, lineWidth: 1.5)
@@ -343,12 +344,12 @@ struct SlotsEditor: View {
                 }
                 .padding(.leading, 16)
                 .frame(minHeight: 48)
-                .background(Color.white, in: Capsule())
+                .background(Color.hawayaSurface, in: Capsule())
             }
             if !peopleBooked.isEmpty {
                 Text("To cancel a time people booked, open Who booked on the listing.")
                     .font(.footnote)
-                    .foregroundStyle(Color.stone)
+                    .foregroundStyle(Color.hawayaMuted)
             }
         }
         .task { await loadBookings() }
@@ -411,10 +412,11 @@ struct ManageSlotsView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.pearl.ignoresSafeArea())
-        .foregroundStyle(Color.ink)
+        .background(Color.hawayaBackground.ignoresSafeArea())
+        .foregroundStyle(Color.hawayaInk)
         .navigationTitle("Manage slots")
         .navigationBarTitleDisplayMode(.inline)
     }

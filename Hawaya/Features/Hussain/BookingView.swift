@@ -76,6 +76,7 @@ struct BookingView: View {
                 peopleSection
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .navigationTitle("Book")
@@ -196,7 +197,7 @@ struct BookingView: View {
                             }
                             .frame(width: 64, height: 80)
                             .foregroundStyle(isOn ? Color.white : Color.hawayaInk)
-                            .background(isOn ? Color.hawayaTeal : Color.white, in: RoundedRectangle(cornerRadius: 16))
+                            .background(isOn ? Color.hawayaTealFill : Color.hawayaSurface, in: RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16)
                                 .stroke(isOn ? Color.clear : Color.hawayaBorder, lineWidth: 1.5))
                         }
@@ -232,7 +233,7 @@ struct BookingView: View {
                         .frame(minHeight: 56)
                         .foregroundStyle(isFull ? Color.hawayaMuted : (isOn ? Color.white : Color.hawayaInk))
                         .background(
-                            isFull ? Color.hawayaBorder : (isOn ? Color.hawayaTeal : Color.white),
+                            isFull ? Color.hawayaBorder : (isOn ? Color.hawayaTealFill : Color.hawayaSurface),
                             in: RoundedRectangle(cornerRadius: 14)
                         )
                         .overlay(RoundedRectangle(cornerRadius: 14)

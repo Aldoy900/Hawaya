@@ -46,6 +46,7 @@ struct ShareProgressView: View {
                 }
             }
             .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.hawayaBackground)
             .navigationTitle("Share progress")
             .navigationBarTitleDisplayMode(.inline)
@@ -87,9 +88,10 @@ struct ProgressShareCard: View {
 
             VStack(alignment: .leading, spacing: 14 * unit) {
                 HStack(spacing: 8 * unit) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 16 * unit, weight: .bold))
-                        .foregroundStyle(Color(hex: "F2C98A"))
+                    Image("Logo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 24 * unit)
                     Text("Hawaya")
                         .font(.system(size: 18 * unit, weight: .bold))
                     Spacer()
@@ -138,7 +140,7 @@ struct ProgressShareCard: View {
             .padding(24 * unit)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .background(
-                LinearGradient(colors: [Color.hawayaTeal, Color(hex: "0A4A47")],
+                LinearGradient(colors: [Color.hawayaTealFill, Color(hex: "0A4A47")],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
             )
         }

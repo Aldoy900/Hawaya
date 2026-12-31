@@ -57,6 +57,7 @@ struct AdminQueueView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .foregroundStyle(Color.hawayaInk)
@@ -273,6 +274,7 @@ struct ItemPreviewSheet: View {
                     .padding(.top, 8)
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .foregroundStyle(Color.hawayaInk)
@@ -327,7 +329,7 @@ struct RejectReasonSheet: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .foregroundStyle(Color.white)
-                    .background(Color.hawayaError, in: Capsule())
+                    .background(Color.hawayaErrorFill, in: Capsule())
             }
             .buttonStyle(.plain)
 

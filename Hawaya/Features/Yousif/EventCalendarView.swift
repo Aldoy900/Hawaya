@@ -102,6 +102,7 @@ struct EventCalendarView: View {
                 dayList(eventsByDay[selectedDay] ?? [])
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .navigationTitle("Calendar")
@@ -248,7 +249,7 @@ struct EventCalendarView: View {
                 .frame(height: 6)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(isSelected ? Color.hawayaTeal : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+            .background(isSelected ? Color.hawayaTealFill : Color.clear, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

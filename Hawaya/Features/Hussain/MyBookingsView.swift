@@ -87,7 +87,7 @@ struct BookingRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: booking.symbol)
-                .foregroundStyle(Color.hawayaInk)
+                .foregroundStyle(Color.hawayaDarkInk)
                 .frame(width: 48, height: 48)
                 .background(Color(hex: booking.colorHex), in: RoundedRectangle(cornerRadius: 12))
                 .accessibilityHidden(true)

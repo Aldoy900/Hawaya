@@ -69,7 +69,7 @@ struct MapActivityCard: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(Color.hawayaTeal, in: Capsule())
+                    .background(Color.hawayaTealFill, in: Capsule())
                     .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
