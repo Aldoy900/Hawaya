@@ -90,7 +90,7 @@ struct ProviderListings: View {
             }
         }
         .padding(3)
-        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.hawayaDisabled, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -172,14 +172,9 @@ struct ListingCard: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(listing.tint)
+                ActivityPhoto(listing: listing)
                     .frame(width: 70, height: 70)
-                    .overlay {
-                        PotShape()
-                            .stroke(Color.hawayaDarkInk, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                            .frame(width: 14, height: 18)
-                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(listing.title)
@@ -238,25 +233,6 @@ struct ListingCard: View {
                 .background(Color.primary.opacity(0.07), in: Capsule())
         }
         .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Pot icon
-
-struct PotShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * w, y: rect.minY + y * h)
-        }
-        var path = Path()
-        path.move(to: p(0.15, 0))
-        path.addLine(to: p(0.85, 0))
-        path.addQuadCurve(to: p(0.8, 1), control: p(1.15, 0.5))
-        path.addLine(to: p(0.2, 1))
-        path.addQuadCurve(to: p(0.15, 0), control: p(-0.15, 0.5))
-        path.closeSubpath()
-        return path
     }
 }
 

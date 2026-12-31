@@ -111,7 +111,8 @@ struct AuthField: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
         case .email:
-            TextField("name@example.com", text: $text)
+            // Verbatim, or SwiftUI turns the example address into a blue link.
+            TextField(text: $text, prompt: Text(verbatim: "name@example.com")) { Text(label) }
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)

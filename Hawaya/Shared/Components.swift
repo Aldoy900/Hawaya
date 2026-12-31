@@ -78,18 +78,35 @@ struct FlowLayout: Layout {
 /// provider's listing gets one too. A hobby with no photo shows its icon instead.
 /// Give it a size with `.frame(...)`, then round the corners with `.clipShape(...)`.
 struct ActivityPhoto: View {
-    let activity: Activity
-    var iconSize: CGFloat = 22
+    let hobby: String
+    let symbol: String
+    let colorHex: String
+    let iconSize: CGFloat
+
+    init(activity: Activity, iconSize: CGFloat = 22) {
+        hobby = activity.hobby
+        symbol = activity.symbol
+        colorHex = activity.colorHex
+        self.iconSize = iconSize
+    }
+
+    /// For a provider's listing, which has no icon of its own.
+    init(listing: Listing) {
+        hobby = listing.hobby
+        symbol = "sparkles"
+        colorHex = listing.colorHex
+        iconSize = 22
+    }
 
     var body: some View {
-        Color(hex: activity.colorHex)
+        Color(hex: colorHex)
             .overlay {
-                if let photo = UIImage(named: activity.hobby) {
+                if let photo = UIImage(named: hobby) {
                     Image(uiImage: photo)
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Image(systemName: activity.symbol)
+                    Image(systemName: symbol)
                         .font(.system(size: iconSize))
                         .foregroundStyle(Color.hawayaDarkInk)
                 }
