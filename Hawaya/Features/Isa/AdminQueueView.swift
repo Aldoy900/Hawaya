@@ -321,8 +321,8 @@ struct ReasonRequest: Identifiable {
     /// Who sees the reason.
     var explanation: String {
         switch decision {
-        case .hidden: return "Nobody else will see the review. Its writer will see your reason."
-        case .kept: return "Everyone can still see the review. Your reason is saved in Decided."
+        case .hidden: return "The writer of the review will see your reason."
+        case .kept: return "The review stays. Your reason is saved in Decided."
         default: return "\(item.submittedBy) will see your reason."
         }
     }
@@ -355,6 +355,7 @@ struct ReasonSheet: View {
             Text(request.explanation)
                 .font(.subheadline)
                 .foregroundStyle(Color.hawayaMuted)
+                .fixedSize(horizontal: false, vertical: true)   // two lines instead of "…"
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Reason").font(.headline)
