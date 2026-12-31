@@ -52,11 +52,14 @@ struct Booking: Identifiable, Hashable, Codable {
 
     /// Changing and cancelling close this long before the start.
     static let changeHours = 24
+    /// Check-in stays open this long after the start, for people who arrive late.
+    static let lateCheckInHours = 2
 
     var status: BookingStatus {
         if cancelledAt != nil { return .cancelled }
         if checkedInAt != nil { return .completed }
-        return start < .now ? .missed : .upcoming
+        let checkInCloses = start.addingTimeInterval(Double(Self.lateCheckInHours) * 60 * 60)
+        return checkInCloses < .now ? .missed : .upcoming
     }
 
     /// The last moment the booking can be changed or cancelled.
@@ -164,7 +167,7 @@ final class BookingStore {
 
     // MARK: - Upcoming and past
 
-    /// Bookings that haven't happened yet, soonest first.
+    /// Bookings the user can still check in to, soonest first.
     var upcoming: [Booking] {
         bookings.filter { $0.status == .upcoming }.sorted { $0.start < $1.start }
     }

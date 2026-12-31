@@ -68,6 +68,9 @@ struct ListingFormView: View {
         return nil
     }
 
+    /// Bookings are found by the listing's title, so a live one keeps its title.
+    private var isTitleLocked: Bool { editedListing?.status == .live }
+
     private var titleError: String? {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Enter a title" : nil
     }
@@ -93,6 +96,12 @@ struct ListingFormView: View {
                 field("Title", error: showErrors ? titleError : nil) {
                     TextField("e.g. Intro to Pottery", text: $title)
                         .textInputAutocapitalization(.words)
+                        .disabled(isTitleLocked)
+                }
+                if isTitleLocked {
+                    Text("The title can't be changed while the listing is live, because people's bookings use it.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.stone)
                 }
 
                 field("Price per person (BD)", error: showErrors ? priceError : nil) {
