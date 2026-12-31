@@ -61,6 +61,19 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.uid);
     }
 
+    // How many places each booking takes, with no names. Everyone can read them, so
+    // the app knows what is left. Same id as the booking, and only its owner saves it.
+    match /places/{id} {
+      function booking() {
+        return get(/databases/$(database)/documents/bookings/$(id)).data;
+      }
+      allow read: if request.auth != null;
+      allow create, update: if isOwner(booking().uid)
+        && request.resource.data.activity == booking().activityTitle + ' | ' + booking().provider
+        && request.resource.data.people == booking().people;
+      allow delete: if isOwner(booking().uid) || runsBusiness(booking().provider);
+    }
+
     // Everyone sees live listings. Only an admin can make one live.
     match /listings/{id} {
       allow read: if request.auth != null && resource.data.status == 'Live';
@@ -101,21 +114,25 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.text.size() < 300;
     }
 
-    // Everyone sees reviews that aren't hidden. People change only their own,
-    // and only an admin can hide one or show it again.
+    // Everyone sees reviews that aren't hidden. People change only their own, only an
+    // admin can hide one, and only the provider it is about can reply.
     match /reviews/{id} {
       allow read: if request.auth != null && resource.data.status == 'shown';
       allow read: if isOwner(resource.data.uid) || isAdmin();
       allow create: if isOwner(request.resource.data.uid)
         && request.resource.data.status == 'shown'
+        && !request.resource.data.keys().hasAny(['reply', 'hiddenReason'])
         && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
         && request.resource.data.text.size() <= 2000;
       allow update: if isOwner(resource.data.uid)
         && request.resource.data.uid == resource.data.uid
-        && request.resource.data.status == resource.data.status
+        && !changedKeys().hasAny(['status', 'reply', 'hiddenReason'])
         && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
         && request.resource.data.text.size() <= 2000;
-      allow update: if isAdmin() && changedKeys().hasOnly(['status']);
+      allow update: if isAdmin() && changedKeys().hasOnly(['status', 'hiddenReason']);
+      allow update: if runsBusiness(resource.data.provider)
+        && changedKeys().hasOnly(['reply'])
+        && request.resource.data.get('reply', '').size() <= 500;
       allow delete: if isOwner(resource.data.uid);
     }
 

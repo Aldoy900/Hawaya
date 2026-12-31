@@ -66,7 +66,10 @@ struct MyReviewsView: View {
         }
         .background(Color.hawayaBackground)
         .navigationTitle("My reviews")
-        .task { await store.loadFromFirebase() }
+        .task {
+            await store.loadFromFirebase()
+            await SharedReviewStore.shared.refresh()   // replies, and reviews an admin hid
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { CommunityReviewsView() } label: {
@@ -174,6 +177,7 @@ struct ReviewRow: View {
     let review: Review
 
     var body: some View {
+        let shared = SharedReviewStore.shared.sharedCopy(of: review)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(review.activityTitle)
@@ -207,6 +211,13 @@ struct ReviewRow: View {
             Text("by \(review.authorName)" + (review.editedDate != nil ? " · edited" : ""))
                 .font(.caption)
                 .foregroundStyle(Color.hawayaMuted)
+            if let shared, shared.status == .hidden {
+                Label("Hidden by an admin: \(shared.hiddenReason ?? "it broke our rules"). Other people can't see it.",
+                      systemImage: "eye.slash.fill")
+                    .font(.caption)
+                    .foregroundStyle(Color.hawayaError)
+            }
+            if let reply = shared?.reply { ProviderReplyView(text: reply) }
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())   // the whole row is tappable, not just the text

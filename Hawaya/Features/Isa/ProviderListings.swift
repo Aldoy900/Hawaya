@@ -228,8 +228,13 @@ struct ListingCard: View {
                 }
             }
             if listing.status == .live {
-                actionButton("Who booked") {
-                    WhoBookedView(listing: listing)
+                HStack(spacing: 8) {
+                    actionButton("Who booked") {
+                        WhoBookedView(listing: listing)
+                    }
+                    actionButton("Reviews") {
+                        ListingReviewsView(listing: listing)
+                    }
                 }
             }
         }

@@ -19,12 +19,20 @@ struct ActivityDetailsView: View {
     let distance: CLLocationDistance
 
     @Environment(ReviewStore.self) private var reviewStore
+    @Environment(BookingStore.self) private var bookingStore
     @State private var session = UserSession.shared
 
     private var isSaved: Bool { session.isSaved(activity) }
 
     /// A provider's listing has no exact place, so it has no distance or directions.
     private var hasExactPlace: Bool { !ActivityCatalog.shared.isListing(activity) }
+
+    /// The soonest session that still has places, counting everyone's bookings.
+    private var nextSlot: TimeSlot? {
+        activity.slots
+            .filter { $0.start > .now && bookingStore.placesLeft(in: $0) > 0 }
+            .min { $0.start < $1.start }
+    }
 
     private var reviews: [ActivityReview] { ActivityReview.all(for: activity, in: reviewStore) }
 
@@ -40,6 +48,7 @@ struct ActivityDetailsView: View {
             .padding(16)
         }
         .background(Color.hawayaBackground)
+        .task { await bookingStore.refreshPlaces(for: activity) }
         .navigationTitle(activity.mapTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -69,7 +78,7 @@ struct ActivityDetailsView: View {
                     BookingView(activity: activity)
                 }
                 .buttonStyle(.hawayaPrimary)
-                .disabled(activity.nextOpenSlot == nil)
+                .disabled(nextSlot == nil)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -202,13 +211,13 @@ struct ActivityDetailsView: View {
     private var nextSlotSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Next session").font(.headline)
-            if let slot = activity.nextOpenSlot {
+            if let slot = nextSlot {
                 HStack {
                     Image(systemName: "calendar")
                         .foregroundStyle(Color.hawayaTeal)
                     Text(slot.start.formatted(date: .abbreviated, time: .shortened))
                     Spacer()
-                    Text("\(slot.spotsLeft) places left")
+                    Text("\(bookingStore.placesLeft(in: slot)) places left")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

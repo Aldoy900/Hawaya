@@ -196,6 +196,7 @@ final class UserSession {
             savedTitles.append(activity.title)
         }
         save()
+        Task { await SavedReminders.update() }
         Task { try? await AuthService.saveProfile(uid: uid, email: email, profile: storedProfile) }
     }
 
@@ -293,6 +294,7 @@ final class UserSession {
         suspendedUntil = nil
         suspendReason = ""
         save()
+        Task { await SavedReminders.turnOff() }
     }
 
     // MARK: Saving

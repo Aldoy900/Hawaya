@@ -16,6 +16,8 @@ struct ActivityReview: Identifiable {
     let text: String
     /// When it was written. Some sample reviews have no date.
     var date: Date? = nil
+    /// The provider's answer, if there is one.
+    var reply: String? = nil
 
     /// Every review of an activity, newest first: the signed-in user's own
     /// (F8), the other explorers' (F8), then this screen's sample reviews.
@@ -23,10 +25,11 @@ struct ActivityReview: Identifiable {
         let shared = SharedReviewStore.shared
         // A review the admin hid (F10) isn't shown any more.
         let mine = store.reviews.filter { $0.activityTitle == activity.title && !shared.isHidden($0) }.map {
-            ActivityReview(id: $0.id.uuidString, name: $0.authorName, stars: $0.stars, text: $0.text, date: $0.date)
+            ActivityReview(id: $0.id.uuidString, name: $0.authorName, stars: $0.stars, text: $0.text, date: $0.date,
+                           reply: shared.sharedCopy(of: $0)?.reply)
         }
         let others = shared.others.filter { $0.activityTitle == activity.title }.map {
-            ActivityReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text, date: $0.date)
+            ActivityReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text, date: $0.date, reply: $0.reply)
         }
         return (mine + others + samples[activity.title, default: []])
             .sorted { isNewer($0, $1) }
@@ -98,6 +101,7 @@ struct ActivityReviewRow: View {
                     .font(.caption)
                     .foregroundStyle(Color.hawayaMuted)
             }
+            if let reply = review.reply { ProviderReplyView(text: reply) }
         }
         .foregroundStyle(Color.hawayaInk)
         .hawayaCard(padding: 14)

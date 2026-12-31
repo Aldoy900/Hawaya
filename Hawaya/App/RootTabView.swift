@@ -22,8 +22,8 @@ struct RootTabView: View {
     @State private var reviewStore = ReviewStore()
     @State private var hobbyLog = HobbyLog()
     @Environment(\.scenePhase) private var scenePhase
-    /// Shown when a provider cancelled a session the user booked (F9).
-    @State private var cancelledMessage: String?
+    /// News for the user: a session was cancelled (F9) or a review was hidden (F8).
+    @State private var news: String?
 
     var body: some View {
         Group {
@@ -45,17 +45,20 @@ struct RootTabView: View {
                 await SharedData.refresh()
                 guard session.role == .explorer || session.role == .host else { return }
                 await reviewStore.loadFromFirebase()
+                await bookingStore.loadFromFirebase()
+                await SavedReminders.update()
                 let messages = await bookingStore.loadProviderCancellations()
-                if !messages.isEmpty { cancelledMessage = messages.joined(separator: "\n\n") }
+                    + SharedReviewStore.shared.newlyHiddenMessages()
+                if !messages.isEmpty { news = messages.joined(separator: "\n\n") }
             }
         }
-        .alert("Session cancelled", isPresented: Binding(
-            get: { cancelledMessage != nil },
-            set: { if !$0 { cancelledMessage = nil } }
+        .alert("News about your activities", isPresented: Binding(
+            get: { news != nil },
+            set: { if !$0 { news = nil } }
         )) {
             Button("OK") { }
         } message: {
-            Text(cancelledMessage ?? "")
+            Text(news ?? "")
         }
     }
 
