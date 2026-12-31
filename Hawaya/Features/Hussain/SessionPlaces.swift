@@ -61,7 +61,7 @@ final class SessionPlaces {
         let key = PlaceRecord.key(for: activity)
         return records
             .filter { $0.activity == key && $0.start.isSameSession(as: slot.start) }
-            .sorted(by: PlaceRecord.wasFirst)
+            .sorted { PlaceRecord.wasFirst($0, $1) }
     }
 
     /// A booking was cancelled, so its places are free again.
