@@ -191,7 +191,7 @@ struct ListingFormView: View {
                 Stepper("Length: \(durationHours.formatted()) h", value: $durationHours, in: 0.5...8, step: 0.5)
                 Stepper("Places: \(maxGroupSize)", value: $maxGroupSize, in: max(mostBooked, 1)...30)
                 if mostBooked > 0 {
-                    Text("\(mostBooked) people booked one of your sessions, so it can't have fewer places.")
+                    Text("\(mostBooked == 1 ? "1 person" : "\(mostBooked) people") booked one of your sessions, so it can't have fewer places.")
                         .font(.footnote)
                         .foregroundStyle(Color.hawayaMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
