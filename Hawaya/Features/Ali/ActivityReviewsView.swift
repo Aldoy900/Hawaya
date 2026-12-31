@@ -159,6 +159,7 @@ struct ActivityReviewsView: View {
                 ForEach(shownReviews) { ActivityReviewRow(review: $0) }
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .foregroundStyle(Color.hawayaInk)

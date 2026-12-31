@@ -56,7 +56,7 @@ struct BadgeDetailView: View {
                                 .foregroundStyle(Color.hawayaMuted)
                         }
                         .padding(12)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                        .background(Color.hawayaSurface, in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityElement(children: .combine)
                         .accessibilityValue(reached ? "Reached" : "Not reached")
                     }
@@ -67,6 +67,7 @@ struct BadgeDetailView: View {
                     .padding(.top, 8)
             }
             .padding(24)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
     }

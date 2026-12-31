@@ -119,6 +119,7 @@ struct VendorDetailsView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.hawayaBackground)

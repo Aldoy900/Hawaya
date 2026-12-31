@@ -138,7 +138,7 @@ struct ProgressShareCard: View {
             .padding(24 * unit)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .background(
-                LinearGradient(colors: [Color.hawayaTeal, Color(hex: "0A4A47")],
+                LinearGradient(colors: [Color.hawayaTealFill, Color(hex: "0A4A47")],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
             )
         }

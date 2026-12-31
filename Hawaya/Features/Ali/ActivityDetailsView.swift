@@ -50,6 +50,7 @@ struct ActivityDetailsView: View {
                 reviewsSection
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .task { await bookingStore.refreshPlaces(for: activity) }

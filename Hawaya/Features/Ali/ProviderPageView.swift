@@ -47,6 +47,7 @@ struct ProviderPageView: View {
                 }
             }
             .padding(16)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .foregroundStyle(Color.hawayaInk)

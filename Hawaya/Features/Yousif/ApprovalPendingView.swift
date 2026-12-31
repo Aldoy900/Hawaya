@@ -60,6 +60,7 @@ struct ApprovalPendingView: View {
                 }
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .refreshable { await session.refreshApproval() }

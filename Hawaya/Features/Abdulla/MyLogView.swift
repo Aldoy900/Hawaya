@@ -44,6 +44,7 @@ struct MyLogView: View {
                 historySection
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .navigationTitle("My Log")
@@ -149,7 +150,7 @@ struct MyLogView: View {
             ForEach(log.entries) { entry in
                 HStack(spacing: 12) {
                     Image(systemName: entry.symbol)
-                        .foregroundStyle(Color.hawayaInk)
+                        .foregroundStyle(Color.hawayaDarkInk)
                         .frame(width: 44, height: 44)
                         .background(Color(hex: entry.colorHex), in: RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 2) {
@@ -205,7 +206,7 @@ struct LevelCard: View {
                     .background(Color.white.opacity(0.18), in: Capsule())
             }
             ProgressView(value: Double(log.xpIntoLevel), total: Double(HobbyLog.xpPerLevel))
-                .tint(Color(hex: "F2C98A"))
+                .tint(Color.hawayaSand)
             Text("\(log.xpIntoLevel) / \(HobbyLog.xpPerLevel) XP · \(HobbyLog.xpPerLevel - log.xpIntoLevel) XP to Level \(log.level + 1)")
                 .font(.caption)
                 .opacity(0.85)
@@ -213,7 +214,7 @@ struct LevelCard: View {
         .foregroundStyle(Color.white)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.hawayaTeal, in: RoundedRectangle(cornerRadius: 20))
+        .background(Color.hawayaTealFill, in: RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .combine)
     }
 }
@@ -244,7 +245,7 @@ struct ChallengeCard: View {
                     .font(.title2)
                     .foregroundStyle(done ? Color.white : Color.hawayaTeal)
                     .frame(width: 48, height: 48)
-                    .background(done ? Color.hawayaTeal : Color.hawayaTealLight, in: Circle())
+                    .background(done ? Color.hawayaTealFill : Color.hawayaTealLight, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(challenge.title)
                         .font(.headline)
@@ -283,7 +284,7 @@ struct NextUpCard: View {
                 .foregroundStyle(Color.hawayaMuted)
             HStack(spacing: 12) {
                 Image(systemName: activity.symbol)
-                    .foregroundStyle(Color.hawayaInk)
+                    .foregroundStyle(Color.hawayaDarkInk)
                     .frame(width: 48, height: 48)
                     .background(Color(hex: activity.colorHex), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
@@ -342,7 +343,7 @@ struct BadgeTile: View {
 
     private var isLocked: Bool { level == 0 }
     private var medalColor: Color {
-        isLocked ? Color(hex: "E6E2DB") : Color(hex: Badge.levelColors[level - 1])
+        isLocked ? Color.hawayaDisabled : Color(hex: Badge.levelColors[level - 1])
     }
 
     var body: some View {
@@ -358,7 +359,7 @@ struct BadgeTile: View {
                         .font(.caption)
                         .foregroundStyle(Color.hawayaMuted)
                         .padding(5)
-                        .background(Color.white, in: Circle())
+                        .background(Color.hawayaSurface, in: Circle())
                 }
             }
             Text(badge.name)
@@ -375,7 +376,7 @@ struct BadgeTile: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+        .background(Color.hawayaSurface, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
         .accessibilityValue(isLocked ? "Locked" : Badge.levelNames[level - 1])
     }

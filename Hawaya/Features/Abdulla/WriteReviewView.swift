@@ -54,6 +54,7 @@ struct WriteReviewView: View {
                 nameSection
             }
             .padding(20)
+            .readableWidth()
         }
         .background(Color.hawayaBackground)
         .navigationTitle(isEditing ? "Edit review" : "Write a review")
@@ -118,7 +119,7 @@ struct WriteReviewView: View {
         HStack(spacing: 14) {
             Image(systemName: activity.symbol)
                 .font(.title2)
-                .foregroundStyle(Color.hawayaInk)
+                .foregroundStyle(Color.hawayaDarkInk)
                 .frame(width: 56, height: 56)
                 .background(Color(hex: activity.colorHex), in: RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 2) {
@@ -199,7 +200,7 @@ struct WriteReviewView: View {
                     .frame(minHeight: 120)
             }
             .padding(10)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+            .background(Color.hawayaSurface, in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.hawayaBorder, lineWidth: 1.5))
 
             Text("\(text.count)/\(ReviewOptions.maxCharacters)")

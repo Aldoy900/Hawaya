@@ -48,6 +48,7 @@ struct ChangePasswordView: View {
                     .padding(.top, 4)
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.hawayaBackground)
@@ -126,10 +127,11 @@ struct DeleteAccountView: View {
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .foregroundStyle(.white)
-                .background(Color.hawayaError, in: Capsule())
+                .background(Color.hawayaErrorFill, in: Capsule())
                 .disabled(isLoading)
             }
             .padding(20)
+            .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.hawayaBackground)

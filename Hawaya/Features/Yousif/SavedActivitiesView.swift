@@ -39,18 +39,21 @@ struct SavedActivitiesView: View {
                             .foregroundStyle(Color.hawayaMuted)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         reminderSwitch
-                        ForEach(saved) { activity in
-                            ActivityCard(
-                                activity: activity,
-                                isSaved: true,
-                                onToggleSave: { withAnimation { session.toggleSaved(activity) } }
-                            )
-                            .onTapGesture { selected = activity }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { selected = activity }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16)], spacing: 16) {
+                            ForEach(saved) { activity in
+                                ActivityCard(
+                                    activity: activity,
+                                    isSaved: true,
+                                    onToggleSave: { withAnimation { session.toggleSaved(activity) } }
+                                )
+                                .onTapGesture { selected = activity }
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { selected = activity }
+                            }
                         }
                     }
                     .padding(20)
+                    .readableWidth(1100)
                 }
             }
         }

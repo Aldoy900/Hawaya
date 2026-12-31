@@ -49,6 +49,7 @@ struct BookingReceiptView: View {
                     .foregroundStyle(Color.hawayaMuted)
             }
             .padding(20)
+            .readableWidth()
         }
         .sheet(isPresented: $showChange) { ChangeBookingView(booking: booking) }
         .confirmationDialog("Cancel this booking?", isPresented: $askCancel, titleVisibility: .visible) {

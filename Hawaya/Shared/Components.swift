@@ -24,7 +24,7 @@ struct Chip: View {
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
             .foregroundStyle(isOn ? Color.white : Color.hawayaInk)
-            .background(isOn ? Color.hawayaTeal : Color.white, in: Capsule())
+            .background(isOn ? Color.hawayaTealFill : Color.hawayaSurface, in: Capsule())
             .overlay(Capsule().stroke(isOn ? Color.clear : Color.hawayaBorder, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
@@ -91,7 +91,7 @@ struct ActivityPhoto: View {
                 } else {
                     Image(systemName: activity.symbol)
                         .font(.system(size: iconSize))
-                        .foregroundStyle(Color.hawayaInk)
+                        .foregroundStyle(Color.hawayaDarkInk)
                 }
             }
             .clipped()
@@ -109,7 +109,7 @@ struct TagPill: View {
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color(hex: "E9E4DB"), in: Capsule())
-            .foregroundStyle(Color(hex: "3E3A34"))
+            .background(Color.hawayaDisabled, in: Capsule())
+            .foregroundStyle(Color.hawayaInk)
     }
 }

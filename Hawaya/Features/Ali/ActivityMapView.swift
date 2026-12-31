@@ -394,13 +394,13 @@ struct ActivityMapView: View {
                         Button("Clear filters", action: clearFilters)
                             .font(.subheadline.weight(.semibold))
                             .buttonStyle(.borderedProminent)
-                            .tint(Color.hawayaTeal)
+                            .tint(Color.hawayaTealFill)
                             .padding(.top, 4)
                     } else if distanceOption != .all {
                         Button("Show all Bahrain") { distanceOption = .all }
                             .font(.subheadline.weight(.semibold))
                             .buttonStyle(.borderedProminent)
-                            .tint(Color.hawayaTeal)
+                            .tint(Color.hawayaTealFill)
                             .padding(.top, 4)
                     }
                 }
@@ -490,7 +490,7 @@ private struct ActivityPin: View {
             .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(isSelected ? Color.white : Color.hawayaTeal)
             .frame(width: 40, height: 40)
-            .background(isSelected ? Color.hawayaTeal : Color.white, in: Circle())
+            .background(isSelected ? Color.hawayaTealFill : Color.hawayaSurface, in: Circle())
             .overlay(Circle().stroke(Color.hawayaTeal, lineWidth: 2))
             .overlay(alignment: .topTrailing) {
                 if isRecommended {

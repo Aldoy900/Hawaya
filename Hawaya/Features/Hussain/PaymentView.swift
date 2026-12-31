@@ -55,6 +55,7 @@ struct PaymentView: View {
                     }
                 }
                 .padding(20)
+                .readableWidth()
             }
             .background(Color.hawayaBackground)
             .navigationTitle("Payment")
@@ -110,7 +111,7 @@ struct PaymentView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: activity.symbol)
-                    .foregroundStyle(Color.hawayaInk)
+                    .foregroundStyle(Color.hawayaDarkInk)
                     .frame(width: 44, height: 44)
                     .background(Color(hex: activity.colorHex), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {

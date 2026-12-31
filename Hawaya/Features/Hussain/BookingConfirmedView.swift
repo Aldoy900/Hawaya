@@ -32,7 +32,7 @@ struct BookingConfirmedView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     Image(systemName: booking.symbol)
-                        .foregroundStyle(Color.hawayaInk)
+                        .foregroundStyle(Color.hawayaDarkInk)
                         .frame(width: 44, height: 44)
                         .background(Color(hex: booking.colorHex), in: RoundedRectangle(cornerRadius: 12))
                     Text(booking.activityTitle)

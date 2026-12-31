@@ -18,8 +18,6 @@ struct HawayaApp: App {
         WindowGroup {
             AppRootView()
                 .tint(Color.hawayaTeal)
-                // The colours are made for light mode, so dark mode would hide some text.
-                .preferredColorScheme(.light)
         }
     }
 }
