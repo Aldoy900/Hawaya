@@ -36,6 +36,8 @@ struct ListingFormView: View {
     @State private var confirmDelete = false
     @State private var isDeleting = false
     @State private var deleteError: String?
+    /// The most people booked in one coming session. Places can't go below it.
+    @State private var mostBooked = 0
 
     init(mode: Mode, onSaved: (() -> Void)? = nil) {
         self.mode = mode
@@ -144,6 +146,7 @@ struct ListingFormView: View {
             .padding(.vertical, 12)
             .readableWidth()
         }
+        .task { await loadMostBooked() }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.hawayaBackground.ignoresSafeArea())
         .foregroundStyle(Color.hawayaInk)
@@ -163,7 +166,13 @@ struct ListingFormView: View {
             Text("Each session").font(.headline)
             VStack(spacing: 12) {
                 Stepper("Length: \(durationHours.formatted()) h", value: $durationHours, in: 0.5...8, step: 0.5)
-                Stepper("Places: \(maxGroupSize)", value: $maxGroupSize, in: 1...30)
+                Stepper("Places: \(maxGroupSize)", value: $maxGroupSize, in: max(mostBooked, 1)...30)
+                if mostBooked > 0 {
+                    Text("\(mostBooked) people booked one of your sessions, so it can't have fewer places.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.hawayaMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Toggle("Indoor", isOn: $isIndoor)
                 Toggle("Good for beginners", isOn: $isBeginnerFriendly)
             }
@@ -185,6 +194,12 @@ struct ListingFormView: View {
     }
 
     // MARK: Actions
+
+    private func loadMostBooked() async {
+        guard let listing = editedListing,
+              let found = try? await AuthService.bookings(forProvider: listing.provider) else { return }
+        mostBooked = found.people(for: listing).filter { $0.key > .now }.values.max() ?? 0
+    }
 
     private func save() {
         showErrors = true
@@ -358,11 +373,7 @@ struct SlotsEditor: View {
     private func loadBookings() async {
         guard let listing,
               let found = try? await AuthService.bookings(forProvider: listing.provider) else { return }
-        var people: [Date: Int] = [:]
-        for booking in found where booking.activityTitle == listing.title && booking.status != .cancelled {
-            people[booking.start, default: 0] += booking.people
-        }
-        peopleBooked = people
+        peopleBooked = found.people(for: listing)
     }
 
     private func addSlot() {

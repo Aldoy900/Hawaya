@@ -6,6 +6,7 @@
 //  checking in, Add to Calendar, changing the booking, and cancelling it with
 //  a confirmation and a simulated refund.
 //  Final app: the QR code holds normal text, so any phone's camera can read it.
+//  The provider confirms who came (F9), and this screen changes by itself.
 //
 
 import SwiftUI
@@ -77,20 +78,24 @@ struct BookingReceiptView: View {
             Text("Show this code when you arrive")
                 .font(.headline)
                 .foregroundStyle(Color.hawayaInk)
-            Text("Checking in marks the activity as completed, so you can review it.")
+            Text("\(booking.activity?.provider ?? "The provider") marks you as arrived. Then the activity is completed, and you can review it.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.hawayaMuted)
-            // Stands in for the provider's scanner, like the test cards in the payment step.
-            DisclosureGroup("Demo check-in") {
-                Button("Pretend the provider scanned it") { store.checkIn(booking) }
-                    .buttonStyle(.hawayaSecondary)
-                    .padding(.top, 8)
-            }
-            .tint(Color.hawayaTeal)
         }
         .frame(maxWidth: .infinity)
         .hawayaCard()
+        .task { await waitForProvider() }
+    }
+
+    /// While the QR code is on screen, asks every 5 seconds if the provider
+    /// marked the user as arrived. It stops when the code goes away.
+    private func waitForProvider() async {
+        while !Task.isCancelled {
+            let messages = await store.loadProviderChanges()
+            if !messages.isEmpty { show("News about your booking", messages.joined(separator: "\n\n")) }
+            try? await Task.sleep(for: .seconds(5))
+        }
     }
 
     /// What a camera shows after scanning the code. It is normal text: the old

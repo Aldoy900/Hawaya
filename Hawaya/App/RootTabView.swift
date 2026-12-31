@@ -22,7 +22,7 @@ struct RootTabView: View {
     @State private var reviewStore = ReviewStore()
     @State private var hobbyLog = HobbyLog()
     @Environment(\.scenePhase) private var scenePhase
-    /// News for the user: a session was cancelled (F9) or a review was hidden (F8).
+    /// News for the user: a provider checked them in or cancelled (F9), or a review was hidden (F8).
     @State private var news: String?
 
     var body: some View {
@@ -47,7 +47,7 @@ struct RootTabView: View {
                 await reviewStore.loadFromFirebase()
                 await bookingStore.loadFromFirebase()
                 await SavedReminders.update()
-                let messages = await bookingStore.loadProviderCancellations()
+                let messages = await bookingStore.loadProviderChanges()
                     + SharedReviewStore.shared.newlyHiddenMessages()
                 if !messages.isEmpty { news = messages.joined(separator: "\n\n") }
                 await FriendStore.shared.refresh()

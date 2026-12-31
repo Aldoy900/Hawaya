@@ -13,6 +13,8 @@ import SwiftUI
 struct ProviderListings: View {
     @State private var selected: ListingStatus = .live
     @State private var store = ListingStore.shared
+    /// Everyone who booked this provider. Nil until it has loaded.
+    @State private var bookings: [BookingRecord]?
 
     var body: some View {
         ScrollView {
@@ -28,7 +30,7 @@ struct ProviderListings: View {
                         .frame(maxWidth: .infinity, minHeight: 80)
                 }
                 ForEach(shown) { listing in
-                    ListingCard(listing: listing)
+                    ListingCard(listing: listing, peopleComing: peopleComing(to: listing))
                 }
             }
             .padding(.horizontal, 20)
@@ -37,7 +39,21 @@ struct ProviderListings: View {
         }
         .background(Color.hawayaBackground.ignoresSafeArea())
         .foregroundStyle(Color.hawayaInk)
-        .refreshable { await SharedData.refresh() }
+        // Runs each time the screen appears, so the numbers are never old.
+        .task { await loadBookings() }
+        .refreshable {
+            await SharedData.refresh()
+            await loadBookings()
+        }
+    }
+
+    private func loadBookings() async {
+        if let latest = try? await AuthService.bookings(forProvider: store.businessName) { bookings = latest }
+    }
+
+    /// The people booked for the listing's coming sessions.
+    private func peopleComing(to listing: Listing) -> Int? {
+        bookings?.people(for: listing).filter { $0.key > .now }.values.reduce(0, +)
     }
 
     private var header: some View {
@@ -168,6 +184,7 @@ struct TodayCard: View {
 
 struct ListingCard: View {
     let listing: Listing
+    var peopleComing: Int? = nil
 
     var body: some View {
         VStack(spacing: 12) {
@@ -190,7 +207,7 @@ struct ListingCard: View {
                     .padding(.vertical, 4)
                     .background(Color.hawayaTeal.opacity(0.1), in: Capsule())
 
-                    Text(listing.detail)
+                    Text(listing.detail(peopleComing: peopleComing))
                         .font(.footnote)
                         .foregroundStyle(Color.hawayaMuted)
                 }

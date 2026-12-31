@@ -17,6 +17,8 @@ struct ProfileView: View {
     @State private var session = UserSession.shared
     @State private var editingInterests = false
     @State private var askSignOut = false
+    /// Light, dark or automatic. AppRootView reads the same value.
+    @AppStorage(Appearance.key) private var appearance = Appearance.automatic
 
     private var initials: String {
         session.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
@@ -75,6 +77,16 @@ struct ProfileView: View {
                     NavigationLink("Friends") { FriendsView() }
                     NavigationLink("Payment methods") { PaymentMethodsView() }   // Hussain's saved cards (Sprint 4)
                 }
+            }
+
+            Section("Appearance") {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(Appearance.allCases, id: \.self) { look in
+                        Label(look.rawValue, systemImage: look.symbol).tag(look)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
 
             Section("Account") {

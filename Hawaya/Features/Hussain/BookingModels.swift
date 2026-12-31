@@ -289,26 +289,22 @@ final class BookingStore {
         share(bookings[index])
     }
 
-    /// Marks a booking completed once its QR code has been scanned.
-    func checkIn(_ booking: Booking) {
-        guard let index = bookings.firstIndex(where: { $0.id == booking.id }),
-              bookings[index].status == .upcoming else { return }
-        bookings[index].checkedInAt = .now
-        save()
-        share(bookings[index])
-    }
+    // MARK: - What the provider did (F9)
 
-    // MARK: - Sessions cancelled by the provider (F9)
-
-    /// Asks Firebase if a provider cancelled a session the user booked, and
-    /// cancels it here too. Returns a message for each one, to show the user.
-    func loadProviderCancellations() async -> [String] {
+    /// Asks Firebase if a provider marked the user as arrived or cancelled their
+    /// session, and does the same here. Returns a message for each one. Only the
+    /// provider can confirm that someone came, so XP and reviews can be trusted.
+    func loadProviderChanges() async -> [String] {
         guard let online = try? await AuthService.bookings(ofUser: uid) else { return [] }
         var messages: [String] = []
         for record in online {
-            guard let reason = record.cancelReason,
-                  let index = bookings.firstIndex(where: { $0.id.uuidString == record.id }),
-                  bookings[index].cancelledAt == nil else { continue }
+            guard let index = bookings.firstIndex(where: { $0.id.uuidString == record.id }),
+                  bookings[index].cancelledAt == nil, bookings[index].checkedInAt == nil else { continue }
+            if record.status == .checkedIn {
+                bookings[index].checkedInAt = .now
+                messages.append("\(record.provider) checked you in to \(record.activityTitle). You can review it now.")
+            }
+            guard let reason = record.cancelReason else { continue }
             bookings[index].cancelledAt = .now
             bookings[index].providerReason = reason
             messages.append("\(record.provider) cancelled \(record.activityTitle) on \(record.start.formatted(date: .abbreviated, time: .shortened)): \(reason). \(bookings[index].totalText) was refunded.")
@@ -323,12 +319,9 @@ final class BookingStore {
     /// and saves or gives back its places, so nobody else can book them. If this
     /// fails (no internet), it is tried again the next time the app opens.
     private func share(_ booking: Booking) {
-        guard let activity = booking.activity else { return }
-        let status: BookingRecord.Status = switch booking.status {
-        case .cancelled: .cancelled
-        case .completed: .checkedIn
-        case .upcoming, .missed: .booked
-        }
+        // Only the provider can change a completed booking online.
+        guard let activity = booking.activity, booking.status != .completed else { return }
+        let status: BookingRecord.Status = booking.status == .cancelled ? .cancelled : .booked
         let record = BookingRecord(id: booking.id.uuidString, uid: uid, userName: UserSession.shared.name,
                                    activityTitle: booking.activityTitle, provider: activity.provider,
                                    start: booking.start, people: booking.people, status: status)
