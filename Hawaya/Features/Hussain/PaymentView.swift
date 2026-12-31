@@ -45,14 +45,6 @@ struct PaymentView: View {
                     if !cardStore.cards.isEmpty { savedCardsSection }
                     if usingNewCard { newCardSection }
                     testCardsNote
-                    if let errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.hawayaError)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.hawayaErrorLight, in: RoundedRectangle(cornerRadius: 12))
-                    }
                 }
                 .padding(20)
                 .readableWidth()
@@ -67,18 +59,29 @@ struct PaymentView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(action: pay) {
-                    if isProcessing {
-                        HStack(spacing: 10) {
-                            ProgressView().tint(Color.white)
-                            Text("Processing payment…")
-                        }
-                    } else {
-                        Label("Pay \(totalText)", systemImage: "lock.fill")
+                VStack(spacing: 12) {
+                    // Next to the button, so it can't be missed below the screen.
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.hawayaError)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.hawayaErrorLight, in: RoundedRectangle(cornerRadius: 12))
                     }
+                    Button(action: pay) {
+                        if isProcessing {
+                            HStack(spacing: 10) {
+                                ProgressView().tint(Color.white)
+                                Text("Processing payment…")
+                            }
+                        } else {
+                            Label("Pay \(totalText)", systemImage: "lock.fill")
+                        }
+                    }
+                    .buttonStyle(.hawayaPrimary)
+                    .disabled(isProcessing)
                 }
-                .buttonStyle(.hawayaPrimary)
-                .disabled(isProcessing)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .background(Color.hawayaBackground)

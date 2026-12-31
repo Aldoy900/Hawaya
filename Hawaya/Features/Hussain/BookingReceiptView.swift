@@ -15,6 +15,7 @@ struct BookingReceiptView: View {
     let bookingID: UUID
 
     @Environment(BookingStore.self) private var store
+    @Environment(ReviewStore.self) private var reviewStore
     @State private var showChange = false
     @State private var askCancel = false
     /// The alert to show after cancelling or using the calendar.
@@ -43,6 +44,7 @@ struct BookingReceiptView: View {
                 if booking.status == .upcoming { checkInCard(booking) }
                 receiptCard(booking)
                 if booking.status == .upcoming { actions(booking) }
+                if booking.status == .completed { reviewLink(booking) }
 
                 Text("This is a simulated payment. No real money was charged.")
                     .font(.caption)
@@ -150,6 +152,20 @@ struct BookingReceiptView: View {
     }
 
     // MARK: - Actions
+
+    /// Opens the review screen (F8), until the user has reviewed this activity.
+    @ViewBuilder
+    private func reviewLink(_ booking: Booking) -> some View {
+        if let activity = booking.activity,
+           !reviewStore.reviews.contains(where: { $0.activityTitle == booking.activityTitle }) {
+            NavigationLink {
+                WriteReviewView(activity: activity)
+            } label: {
+                Label("Write a review", systemImage: "star")
+            }
+            .buttonStyle(.hawayaPrimary)
+        }
+    }
 
     private func actions(_ booking: Booking) -> some View {
         VStack(spacing: 12) {
