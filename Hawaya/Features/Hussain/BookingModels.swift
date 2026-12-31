@@ -120,7 +120,7 @@ final class BookingStore {
 
     /// Slots where another explorer books the last place just before the
     /// user confirms. This lets us show the "slot taken" error in the
-    /// prototype: the first slot in the sample data with only 1 place
+    /// app: the first slot in the sample data with only 1 place
     /// left (Intro to Pottery, 10:00).
     private var lastPlaceGoesToSomeoneElse: Set<UUID>
 
@@ -301,35 +301,11 @@ final class BookingStore {
         }
     }
 
-    /// Loads saved bookings. The first time, it adds two sample past
-    /// bookings so the Past list has records to show.
+    /// Loads saved bookings. A new account starts with none.
     private func load() {
         if let data = UserDefaults.standard.data(forKey: saveKey),
            let saved = try? JSONDecoder().decode([Booking].self, from: data) {
             bookings = saved
-        } else {
-            bookings = Self.samplePastBookings()
-            save()
         }
-    }
-
-    private static func samplePastBookings() -> [Booking] {
-        func pastBooking(_ index: Int, daysAgo: Int, people: Int, last4: String, brand: CardBrand) -> Booking {
-            let activity = SampleData.activities[index]
-            let start = Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
-            return Booking(
-                id: UUID(), activityTitle: activity.title, symbol: activity.symbol,
-                colorHex: activity.colorHex, slotID: UUID(), start: start, people: people,
-                total: activity.price * Double(people),
-                bookedAt: Calendar.current.date(byAdding: .day, value: -3, to: start)!,
-                cardBrand: brand.rawValue, cardLast4: last4,
-                paymentReference: PaymentSimulator.makeReference(),
-                checkedInAt: start
-            )
-        }
-        return [
-            pastBooking(1, daysAgo: 6, people: 2, last4: "4242", brand: .visa),    // Sunset Kayaking
-            pastBooking(2, daysAgo: 20, people: 1, last4: "4444", brand: .mastercard) // Indoor Bouldering
-        ]
     }
 }

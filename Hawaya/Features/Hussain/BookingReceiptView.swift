@@ -43,7 +43,7 @@ struct BookingReceiptView: View {
                 receiptCard(booking)
                 if booking.status == .upcoming { actions(booking) }
 
-                Text("Simulated payment for the Hawaya prototype. No real money was charged.")
+                Text("This is a simulated payment. No real money was charged.")
                     .font(.caption)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Color.hawayaMuted)
