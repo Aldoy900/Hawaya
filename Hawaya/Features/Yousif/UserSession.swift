@@ -92,7 +92,8 @@ final class UserSession {
             return hasFinishedOnboarding ? .ready : .onboarding
         case .provider:
             guard let vendor, !isEditingVendor else { return .vendorDetails }
-            guard isEmailVerified else { return .verifyEmail }
+            // An admin already checked an approved provider, so they aren't asked again.
+            guard isEmailVerified || vendor.status == .approved else { return .verifyEmail }
             return vendor.status == .approved ? .ready : .awaitingApproval
         case .host, .admin:
             return .ready
