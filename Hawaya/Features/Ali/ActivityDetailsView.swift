@@ -122,7 +122,12 @@ struct ActivityDetailsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                if activity.reviewCount == 0 {
+                if activity.reviewCount == 0 && !reviews.isEmpty {
+                    // A provider's new listing: only the written reviews count.
+                    let average = Double(reviews.reduce(0) { $0 + $1.stars }) / Double(reviews.count)
+                    Text("★ \(average.formatted(.number.precision(.fractionLength(1)))) from \(reviews.count) written")
+                        .font(.subheadline.weight(.semibold))
+                } else if activity.reviewCount == 0 {
                     Text("New on Hawaya")
                         .font(.subheadline.weight(.semibold))
                 } else {

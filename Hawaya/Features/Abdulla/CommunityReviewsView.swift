@@ -2,19 +2,24 @@
 //  CommunityReviewsView.swift
 //  Hawaya · Owner: Abdulla Albuti (202401334) · Sprint 4 · F8 Reviews
 //
-//  Reviews written by other explorers (sample data). Any of them can be
-//  reported with a reason, which sends it to the admin's Reports queue (F10).
+//  Reviews written by other explorers. Any of them can be reported with a
+//  reason, which sends it to the admin's Reports queue (F10).
+//  Final app: real reviews from everyone (SharedReviews.swift), and a few samples.
 //
 
 import SwiftUI
 
-/// A sample review by another explorer.
+/// A review by another explorer.
 struct CommunityReview: Identifiable {
     let id: String
     let author: String
     let activityTitle: String
     let stars: Int
     let text: String
+    /// When it was written. The samples have no date.
+    var date: Date? = nil
+    /// Its id in Firebase, or nil for a sample.
+    var sharedID: UUID? = nil
 
     static let samples = [
         CommunityReview(id: "sara", author: "Sara H.", activityTitle: "Intro to Pottery", stars: 5,
@@ -34,9 +39,11 @@ struct CommunityReviewsView: View {
     /// Ids of the reviews reported since the app opened.
     @State private var reported: Set<String> = []
     @State private var showThanks = false
+    @State private var errorMessage: String?
+    @State private var sharedStore = SharedReviewStore.shared
 
     var body: some View {
-        List(CommunityReview.samples) { review in
+        List(sharedStore.others) { review in
             VStack(alignment: .leading, spacing: 8) {
                 Text(review.activityTitle)
                     .font(.headline)
@@ -50,9 +57,11 @@ struct CommunityReviewsView: View {
                 .font(.subheadline)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(review.stars) out of 5 stars")
-                Text(review.text)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.hawayaInk)
+                if !review.text.isEmpty {
+                    Text(review.text)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.hawayaInk)
+                }
                 HStack {
                     Text("by \(review.author)")
                         .font(.caption)
@@ -76,6 +85,8 @@ struct CommunityReviewsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.hawayaBackground)
         .navigationTitle("Explorer reviews")
+        .task { await sharedStore.refresh() }
+        .refreshable { await sharedStore.refresh() }
         .confirmationDialog("Why are you reporting this review?", isPresented: Binding(
             get: { reviewToReport != nil },
             set: { if !$0 { reviewToReport = nil } }
@@ -90,10 +101,31 @@ struct CommunityReviewsView: View {
         } message: {
             Text("An admin will check this review.")
         }
+        .alert("Report not sent", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK") { }
+        } message: {
+            Text(errorMessage ?? "")
+        }
     }
 
-    /// Adds the review to the admin's Reports queue.
+    /// Sends the report to the admin. A sample isn't in Firebase, so its
+    /// report goes to the queue on this phone.
     private func report(_ review: CommunityReview, reason: String) {
+        if let sharedID = review.sharedID {
+            Task {
+                do {
+                    try await sharedStore.report(review, sharedID: sharedID, reason: reason)
+                    reported.insert(review.id)
+                    showThanks = true
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            return
+        }
         let name = UserSession.shared.name
         AdminQueueStore.shared.items.append(QueueItem(
             kind: .reports,

@@ -190,7 +190,8 @@ enum AuthService {
                 try await user.reauthenticate(with: credential)
                 let db = Firestore.firestore()
                 // What they shared with other people goes too.
-                let shared = [("bookings", "uid"), ("listings", "ownerUID"), ("meetups", "hostUID"), ("notices", "uid")]
+                let shared = [("bookings", "uid"), ("listings", "ownerUID"), ("meetups", "hostUID"), ("notices", "uid"),
+                              ("reviews", "uid"), ("reports", "reporterUID")]
                 for (collection, field) in shared {
                     let mine = try? await db.collection(collection).whereField(field, isEqualTo: uid).getDocuments()
                     for document in mine?.documents ?? [] { try? await document.reference.delete() }
@@ -406,7 +407,7 @@ enum AuthService {
         return LocalStore.bookings.values.filter(matches)
     }
 
-    // MARK: Things everyone shares (listings F9, meetups and messages F6)
+    // MARK: Things everyone shares (listings F9, meetups and messages F6, reviews and reports F8)
 
     /// Saves one item as a document, replacing the older copy.
     static func saveShared<Item: Encodable>(_ item: Item, in collection: String, id: UUID) async throws {

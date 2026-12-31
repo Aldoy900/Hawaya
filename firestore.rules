@@ -100,5 +100,32 @@ service cloud.firestore {
       allow read, delete: if isOwner(resource.data.uid);
       allow create: if request.auth != null && request.resource.data.text.size() < 300;
     }
+
+    // Everyone sees reviews that aren't hidden. People change only their own,
+    // and only an admin can hide one or show it again.
+    match /reviews/{id} {
+      allow read: if request.auth != null && resource.data.status == 'shown';
+      allow read: if isOwner(resource.data.uid) || isAdmin();
+      allow create: if isOwner(request.resource.data.uid)
+        && request.resource.data.status == 'shown'
+        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.text.size() <= 2000;
+      allow update: if isOwner(resource.data.uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.text.size() <= 2000;
+      allow update: if isAdmin() && changedKeys().hasOnly(['status']);
+      allow delete: if isOwner(resource.data.uid);
+    }
+
+    // Reports about reviews: anyone can send one, only an admin decides.
+    match /reports/{id} {
+      allow read: if isOwner(resource.data.reporterUID) || isAdmin();
+      allow create: if isOwner(request.resource.data.reporterUID)
+        && request.resource.data.status == 'pending';
+      allow update: if isAdmin() && changedKeys().hasOnly(['status']);
+      allow delete: if isOwner(resource.data.reporterUID);
+    }
   }
 }

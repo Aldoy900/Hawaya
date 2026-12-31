@@ -26,7 +26,7 @@ struct MyReviewsView: View {
 
     /// Activities the user attended (checked in) and hasn't reviewed yet.
     private var canReview: [Activity] {
-        SampleData.activities.filter { activity in
+        ActivityCatalog.shared.all.filter { activity in
             bookingStore.completed.contains { $0.activityTitle == activity.title }
                 && !store.reviews.contains { $0.activityTitle == activity.title }
         }
@@ -104,7 +104,7 @@ struct MyReviewsView: View {
         }
         .navigationDestination(item: $reviewToEdit) { review in
             // Find the activity the review is about, so the edit screen can show it.
-            if let activity = SampleData.activities.first(where: { $0.title == review.activityTitle }) {
+            if let activity = ActivityCatalog.shared.all.first(where: { $0.title == review.activityTitle }) {
                 WriteReviewView(activity: activity, editing: review)
                     .environment(store)
             } else {
