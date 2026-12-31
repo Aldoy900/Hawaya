@@ -25,8 +25,8 @@ enum QueueKind: String, CaseIterable, Identifiable, Codable {
 
     /// Small heading above the item's longer text in the preview.
     /// The two buttons on a card. Reports are hidden or kept; everything else is approved or rejected.
-    var approveTitle: String { self == .reports ? "Hide" : "Approve" }
-    var rejectTitle: String { self == .reports ? "Keep" : "Reject…" }
+    var approveTitle: String { self == .reports ? "Hide…" : "Approve" }
+    var rejectTitle: String { self == .reports ? "Keep…" : "Reject…" }
 
     var detailsLabel: String {
         switch self {
@@ -105,7 +105,7 @@ struct QueueItem: Identifiable, Codable {
     var checks: [QueueCheck] = []
     var listingID: UUID?       // set when the item is a provider's listing in My Listings
     var status: QueueStatus = .pending
-    var rejectionReason: String?
+    var rejectionReason: String?   // the admin's reason, also for hiding or keeping a review
     var reportID: UUID?        // set when the item is a report from Firebase
     var reviewID: UUID?        // the shared review it is about
 }
@@ -234,14 +234,14 @@ final class AdminQueueStore {
         if item.kind == .meetups { MeetupStore.shared.syncWithAdmin() }
     }
 
-    /// Reports: hide the reported review.
-    func hide(_ item: QueueItem) {
-        decide(item, as: .hidden)
+    /// Reports: hide the reported review. Its writer is told the reason.
+    func hide(_ item: QueueItem, reason: String) {
+        decide(item, as: .hidden, reason: reason)
     }
 
     /// Reports: keep the reported review.
-    func keep(_ item: QueueItem) {
-        decide(item, as: .kept)
+    func keep(_ item: QueueItem, reason: String) {
+        decide(item, as: .kept, reason: reason)
     }
 
     /// True if the admin hid a sample review with this text.
@@ -250,9 +250,10 @@ final class AdminQueueStore {
         return items.contains { $0.status == .hidden && $0.reportID == nil && $0.details.contains(reviewText) }
     }
 
-    private func decide(_ item: QueueItem, as status: QueueStatus) {
+    private func decide(_ item: QueueItem, as status: QueueStatus, reason: String) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[index].status = status
+        items[index].rejectionReason = reason
         let decided = items[index]
         Task { await shareDecision(on: decided) }
     }
@@ -265,12 +266,10 @@ final class AdminQueueStore {
         guard let reportID = item.reportID, let reviewID = item.reviewID else { return }
         if item.status == .hidden {
             // This also fails if the writer deleted the review. Then there is nothing to hide.
-            // The writer is told the reason of the report.
-            let reason = item.summary.replacingOccurrences(of: "Reason given: ", with: "")
             try? await AuthService.changeShared(PublicReview.self, in: PublicReview.collection, id: reviewID,
                                                 fields: ["status", "hiddenReason"]) { review in
                 review.status = .hidden
-                review.hiddenReason = reason
+                review.hiddenReason = item.rejectionReason
                 return true
             }
             await SharedReviewStore.shared.refresh()

@@ -7,6 +7,7 @@
 //  can be approved, or rejected with a reason. Decided items move to a
 //  "Decided" list under the queue. Only Isa edits this file.
 //Sprint 4: approved listings go live in My Listings, and reported reviews are hidden or kept.
+//  Final app: hiding or keeping a reported review also needs the admin's own reason.
 //
  
 import SwiftUI
@@ -16,7 +17,8 @@ import SwiftUI
 struct AdminQueueView: View {
     @State private var store = AdminQueueStore.shared
     @State private var selected: QueueKind = .listings
-    @State private var rejecting: QueueItem?
+    /// The decision that needs a reason. Setting it opens the reason sheet.
+    @State private var deciding: ReasonRequest?
     @State private var previewing: QueueItem?
 
     var body: some View {
@@ -38,10 +40,15 @@ struct AdminQueueView: View {
                               onPreview: { previewing = item },
                               onApprove: {
                                   // Reports are hidden or kept; everything else is approved or rejected.
-                                  if item.kind == .reports { store.hide(item) } else { store.approve(item) }
+                                  if item.kind == .reports {
+                                      deciding = ReasonRequest(item: item, decision: .hidden)
+                                  } else {
+                                      store.approve(item)
+                                  }
                               },
                               onReject: {
-                                  if item.kind == .reports { store.keep(item) } else { rejecting = item }
+                                  deciding = ReasonRequest(item: item,
+                                                           decision: item.kind == .reports ? .kept : .rejected)
                               })
                 }
 
@@ -64,9 +71,13 @@ struct AdminQueueView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await SharedData.refresh() }
         .task { await SharedData.refresh() }
-        .sheet(item: $rejecting) { item in
-            RejectReasonSheet(item: item) { reason in
-                store.reject(item, reason: reason)
+        .sheet(item: $deciding) { request in
+            ReasonSheet(request: request) { reason in
+                switch request.decision {
+                case .hidden: store.hide(request.item, reason: reason)
+                case .kept: store.keep(request.item, reason: reason)
+                default: store.reject(request.item, reason: reason)
+                }
             }
         }
         .sheet(item: $previewing) { item in
@@ -283,11 +294,51 @@ struct ItemPreviewSheet: View {
     }
 }
 
-// MARK: - Reject with a reason
+// MARK: - Reject, hide or keep with a reason
 
-struct RejectReasonSheet: View {
+/// The item the admin is deciding on, and the decision: rejected, hidden or kept.
+struct ReasonRequest: Identifiable {
     let item: QueueItem
-    let onReject: (String) -> Void
+    let decision: QueueStatus
+    var id: UUID { item.id }
+
+    var buttonTitle: String {
+        switch decision {
+        case .hidden: return "Hide review"
+        case .kept: return "Keep review"
+        default: return "Reject"
+        }
+    }
+
+    var question: String {
+        switch decision {
+        case .hidden: return "Hide this review?"
+        case .kept: return "Keep this review?"
+        default: return "Reject “\(item.title)”?"
+        }
+    }
+
+    /// Who sees the reason.
+    var explanation: String {
+        switch decision {
+        case .hidden: return "Nobody else will see the review. Its writer will see your reason."
+        case .kept: return "Everyone can still see the review. Your reason is saved in Decided."
+        default: return "\(item.submittedBy) will see your reason."
+        }
+    }
+
+    var example: String {
+        switch decision {
+        case .hidden: return "e.g. It advertises another business"
+        case .kept: return "e.g. It's an honest opinion"
+        default: return "e.g. Add a location so people can find you"
+        }
+    }
+}
+
+struct ReasonSheet: View {
+    let request: ReasonRequest
+    let onConfirm: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var reason = ""
@@ -299,15 +350,15 @@ struct RejectReasonSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Reject “\(item.title)”?")
+            Text(request.question)
                 .font(.title2.bold())
-            Text("\(item.submittedBy) will see your reason.")
+            Text(request.explanation)
                 .font(.subheadline)
                 .foregroundStyle(Color.hawayaMuted)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Reason").font(.headline)
-                TextField("e.g. Add a location so people can find you", text: $reason, axis: .vertical)
+                TextField(request.example, text: $reason, axis: .vertical)
                     .lineLimit(3...5)
                     .padding(16)
                     .background(Color.hawayaSurface, in: RoundedRectangle(cornerRadius: 16))
@@ -324,12 +375,12 @@ struct RejectReasonSheet: View {
 
             Spacer(minLength: 0)
 
-            Button(action: reject) {
-                Text("Reject")
+            Button(action: confirm) {
+                Text(request.buttonTitle)
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .foregroundStyle(Color.white)
-                    .background(Color.hawayaErrorFill, in: Capsule())
+                    .background(request.decision == .kept ? Color.hawayaTealFill : Color.hawayaErrorFill, in: Capsule())
             }
             .buttonStyle(.plain)
 
@@ -343,12 +394,12 @@ struct RejectReasonSheet: View {
         .presentationCornerRadius(28)
     }
 
-    private func reject() {
+    private func confirm() {
         guard !cleanReason.isEmpty else {
             showError = true
             return
         }
-        onReject(cleanReason)
+        onConfirm(cleanReason)
         dismiss()
     }
 }
