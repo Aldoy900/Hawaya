@@ -38,6 +38,8 @@ struct AdminUsersView: View {
                 ContentUnavailableView("No users found", systemImage: "person.slash")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.hawayaBackground)
         .navigationTitle("Users")
         .searchable(text: $search, prompt: "Name or email")
         .refreshable { await load() }

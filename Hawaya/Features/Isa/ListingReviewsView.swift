@@ -35,6 +35,8 @@ struct ListingReviewsView: View {
                                        description: Text("Reviews of \(listing.title) appear here."))
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.hawayaBackground)
         .navigationTitle("Reviews")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.refresh() }

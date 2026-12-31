@@ -103,7 +103,7 @@ struct MeetupFormView: View {
                 } header: {
                     Text("Where")
                 } footer: {
-                    Text("Tap the map to move the pin.")
+                    Text("Tap the map to place the pin.")
                 }
 
                 Section {

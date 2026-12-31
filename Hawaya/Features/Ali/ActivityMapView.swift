@@ -166,6 +166,10 @@ struct ActivityMapView: View {
         .task(id: selected?.activity.id) {
             await routes.loadRoute(to: selected?.activity, from: location.referenceLocation)
         }
+        // Back from the list: the map is made again, so zoom it to the same place.
+        .onChange(of: mode) {
+            if mode == .map { recenter(animated: false) }
+        }
         // New distance: zoom the map to fit that distance around the user.
         .onChange(of: distanceOption) {
             selectedID = nil

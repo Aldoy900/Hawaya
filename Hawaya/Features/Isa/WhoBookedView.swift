@@ -39,7 +39,7 @@ struct WhoBookedView: View {
                 let booked = bookings.filter { $0.start == start }
                 Section {
                     ForEach(booked) { row($0) }
-                    if start > .now && peopleComing(booked) > 0 {
+                    if start > .now && booked.contains(where: { $0.status == .booked }) {
                         Button("Cancel this session", role: .destructive) {
                             reason = ""
                             cancelling = start
@@ -49,7 +49,7 @@ struct WhoBookedView: View {
                 } header: {
                     Text(start.formatted(date: .abbreviated, time: .shortened))
                 } footer: {
-                    Text("\(peopleComing(booked)) of \(listing.maxGroupSize) places booked")
+                    Text(peopleComing(booked) == 1 ? "1 place booked in the app" : "\(peopleComing(booked)) places booked in the app")
                 }
             }
         }
@@ -61,6 +61,8 @@ struct WhoBookedView: View {
                                        description: Text("People who book \(listing.title) appear here."))
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.hawayaBackground)
         .navigationTitle("Who booked")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }

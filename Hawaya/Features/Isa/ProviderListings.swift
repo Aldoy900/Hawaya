@@ -39,8 +39,11 @@ struct ProviderListings: View {
         }
         .background(Color.hawayaBackground.ignoresSafeArea())
         .foregroundStyle(Color.hawayaInk)
-        // Runs each time the screen appears, so the numbers are never old.
-        .task { await loadBookings() }
+        // Runs each time the screen appears, so an approval or a new booking shows.
+        .task {
+            await store.refresh()
+            await loadBookings()
+        }
         .refreshable {
             await SharedData.refresh()
             await loadBookings()

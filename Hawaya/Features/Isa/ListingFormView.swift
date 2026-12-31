@@ -130,7 +130,7 @@ struct ListingFormView: View {
                         .textInputAutocapitalization(.words)
                 }
                 PinMap(label: "Place", latitude: $latitude, longitude: $longitude)
-                Text("Tap the map to move the pin. Explorers use it for the distance and directions.")
+                Text("Tap the map to place the pin. Explorers use it for the distance and directions.")
                     .font(.footnote)
                     .foregroundStyle(Color.hawayaMuted)
 
