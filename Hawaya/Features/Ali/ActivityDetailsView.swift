@@ -26,7 +26,7 @@ struct ActivityDetailsView: View {
     private var isSaved: Bool { session.isSaved(activity) }
 
     /// A provider's listing has no exact place, so it has no distance or directions.
-    private var hasExactPlace: Bool { !ActivityCatalog.shared.isListing(activity) }
+    private var hasExactPlace: Bool { ActivityCatalog.shared.hasPlace(activity) }
 
     /// The soonest session that still has places, counting everyone's bookings.
     private var nextSlot: TimeSlot? {

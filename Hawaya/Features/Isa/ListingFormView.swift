@@ -30,6 +30,9 @@ struct ListingFormView: View {
     @State private var slots: [Date]
     @State private var durationHours: Double
     @State private var maxGroupSize: Int
+    @State private var area: String
+    @State private var latitude: Double?
+    @State private var longitude: Double?
     @State private var isIndoor: Bool
     @State private var isBeginnerFriendly: Bool
     @State private var showErrors = false
@@ -49,6 +52,9 @@ struct ListingFormView: View {
             _slots = State(initialValue: [])
             _durationHours = State(initialValue: 2)
             _maxGroupSize = State(initialValue: 8)
+            _area = State(initialValue: "")
+            _latitude = State(initialValue: nil)
+            _longitude = State(initialValue: nil)
             _isIndoor = State(initialValue: true)
             _isBeginnerFriendly = State(initialValue: true)
         case .edit(let listing):
@@ -57,6 +63,9 @@ struct ListingFormView: View {
             _slots = State(initialValue: listing.slots)
             _durationHours = State(initialValue: listing.durationHours)
             _maxGroupSize = State(initialValue: listing.maxGroupSize)
+            _area = State(initialValue: listing.area ?? "")
+            _latitude = State(initialValue: listing.latitude)
+            _longitude = State(initialValue: listing.longitude)
             _isIndoor = State(initialValue: listing.isIndoor)
             _isBeginnerFriendly = State(initialValue: listing.isBeginnerFriendly)
         }
@@ -86,6 +95,11 @@ struct ListingFormView: View {
         return nil
     }
 
+    private var placeError: String? {
+        if area.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Enter the area, for example Adliya" }
+        return latitude == nil ? "Tap the map to drop a pin on the place" : nil
+    }
+
     private var slotsError: String? {
         slots.isEmpty ? "Add at least one time slot" : nil
     }
@@ -110,6 +124,15 @@ struct ListingFormView: View {
                     TextField("e.g. 12", text: $priceText)
                         .keyboardType(.decimalPad)
                 }
+
+                field("Area", error: showErrors ? placeError : nil) {
+                    TextField("e.g. Adliya", text: $area)
+                        .textInputAutocapitalization(.words)
+                }
+                PinMap(label: "Place", latitude: $latitude, longitude: $longitude)
+                Text("Tap the map to move the pin. Explorers use it for the distance and directions.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.hawayaMuted)
 
                 sessionDetails
 
@@ -203,19 +226,21 @@ struct ListingFormView: View {
 
     private func save() {
         showErrors = true
-        guard titleError == nil, priceError == nil, slotsError == nil,
+        guard titleError == nil, priceError == nil, placeError == nil, slotsError == nil,
               let price = Self.parsePrice(priceText) else { return }
 
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanArea = area.trimmingCharacters(in: .whitespacesAndNewlines)
 
         switch mode {
         case .add:
-            // The business, hobby and area come from the details the admin approved.
+            // The business, hobby and governorate come from the details the admin approved.
             let vendor = UserSession.shared.vendor
             let listing = Listing(title: cleanTitle, price: price, slots: slots.sorted(), status: .pending,
                                   provider: store.businessName,
                                   hobby: vendor?.category ?? "Pottery",
                                   governorate: vendor?.governorate ?? "Capital",
+                                  area: cleanArea, latitude: latitude, longitude: longitude,
                                   about: vendor?.about ?? "",
                                   durationHours: durationHours, maxGroupSize: maxGroupSize,
                                   isIndoor: isIndoor, isBeginnerFriendly: isBeginnerFriendly,
@@ -227,6 +252,9 @@ struct ListingFormView: View {
             var updated = store.listing(withID: original.id) ?? original
             updated.title = cleanTitle
             updated.price = price
+            updated.area = cleanArea
+            updated.latitude = latitude
+            updated.longitude = longitude
             updated.slots = slots.sorted()
             updated.durationHours = durationHours
             updated.maxGroupSize = maxGroupSize
