@@ -45,7 +45,7 @@ If Firebase isn't connected (no plist or packages), the app runs in **local mode
 
 ## Notes for each member
 
-- **Ali (F3 Map, F4 Details):** nothing to change. Your screens still use `SampleData`. Just pull and check the Map tab still works after signing in.
+- **Ali (F3 Map, F4 Details):** your screens get activities from `ActivityCatalog`, which has the `activities` in Firestore and providers' approved listings. The ones in `SampleData` only show with no internet.
 - **Hussain (F5 Booking, F6 Meetups):** `MeetupStore` shares meetups and messages through `AuthService` (`saveShared`, `loadShared`, `changeShared`). The sample meetups are in Firebase too. `BookingStore` sends each booking to its provider with `shareBooking`, saves the places it takes in `places`, and keeps the user's own list in their `users` document, so it follows the account.
 - **Abdulla (F7 My Log, F8 Reviews):** the Firebase project is on your Google account, so please add the team in Project settings → Users and permissions. Your screens don't need changes.
 - **Isa (F9 Listings):** `ListingStore` saves each provider's own listings online, and the admin's decision with them. The sample listings belong to the Clay House Studio account.
@@ -53,4 +53,4 @@ If Firebase isn't connected (no plist or packages), the app runs in **local mode
 
 ## Important dates
 
-- **The Firestore test mode ends on 18 January 2027.** Before then, paste everything in [firestore.rules](firestore.rules) into Firestore → Rules and press Publish. Any new collection needs its own rules there.
+- **The rules in [firestore.rules](firestore.rules) were published on 31 December 2026**, so test mode is no longer used. If you change the file, paste it into Firestore → Rules and press Publish again. Any new collection needs its own rules there.
