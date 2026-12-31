@@ -49,7 +49,12 @@ struct WhoBookedView: View {
                 } header: {
                     Text(start.formatted(date: .abbreviated, time: .shortened))
                 } footer: {
-                    Text(peopleComing(booked) == 1 ? "1 place booked in the app" : "\(peopleComing(booked)) places booked in the app")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(peopleComing(booked) == 1 ? "1 place booked in the app" : "\(peopleComing(booked)) places booked in the app")
+                        if !isArrivalOpen(start) && booked.contains(where: { $0.status == .booked }) {
+                            Text("You can mark people as arrived on the day of the session.")
+                        }
+                    }
                 }
             }
         }
@@ -87,6 +92,11 @@ struct WhoBookedView: View {
             Text((booking.start > .now ? "This session hasn't started yet. " : "")
                  + "They can review the activity after this, and it can't be undone.")
         }
+    }
+
+    /// People can only arrive on the day of the session, or be marked later.
+    private func isArrivalOpen(_ start: Date) -> Bool {
+        start < .now || Calendar.current.isDateInToday(start)
     }
 
     /// Saves that this person came, then loads the list again.
@@ -130,7 +140,11 @@ struct WhoBookedView: View {
                     .foregroundStyle(Color.hawayaMuted)
             }
             Spacer()
-            if booking.status == .booked {
+            if booking.status == .booked && !isArrivalOpen(booking.start) {
+                Text("Booked")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.hawayaMuted)
+            } else if booking.status == .booked {
                 Button("Mark as arrived") { arriving = booking }
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.bordered)

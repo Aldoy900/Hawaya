@@ -41,8 +41,9 @@ enum SampleData {
             isIndoor: true, isBeginnerFriendly: true,
             about: "Shape your first bowl on the wheel with a patient instructor. Clay, tools and aprons are included, and your piece is glazed and ready a week later.",
             rating: 4.8, reviewCount: 126, symbol: "hands.sparkles.fill", colorHex: "E8B89A",
+            // The one today is for trying "Mark as arrived", which opens on the day.
             slots: [slot(2, 10, spots: 1), slot(2, 13, spots: 0), slot(2, 16, spots: 5),
-                    slot(3, 10, spots: 4), slot(3, 16, spots: 8)]
+                    slot(3, 10, spots: 4), slot(0, 20, spots: 8)]
         ),
         Activity(
             id: UUID(), title: "Sunset Kayaking", provider: "Tubli Bay Paddlers", hobby: "Kayaking",

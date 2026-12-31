@@ -127,12 +127,17 @@ extension QueueItem {
         let times = listing.slots.sorted()
             .map { "• " + $0.formatted(date: .abbreviated, time: .shortened) }
             .joined(separator: "\n")
+        // Two providers can send the same title at the same time, so the admin checks it too.
+        let isTitleUsed = ActivityCatalog.shared.all.contains {
+            $0.id != listing.id && $0.title.caseInsensitiveCompare(listing.title) == .orderedSame
+        }
         return QueueItem(kind: .listings, title: listing.title,
                          submittedBy: listing.provider,
                          summary: "Paid class · \(listing.priceText) · \(slotText(listing.slots.count))",
                          details: "Place: \(listing.area ?? listing.governorate)\n\nTime slots:\n" + times,
                          submittedAt: submittedAt,
                          checks: [QueueCheck(text: "Title added", passed: !listing.title.isEmpty),
+                                  QueueCheck(text: "Title not used yet", passed: !isTitleUsed),
                                   QueueCheck(text: "Price shown", passed: listing.price > 0),
                                   QueueCheck(text: "Place on the map", passed: listing.latitude != nil),
                                   QueueCheck(text: "Time slots added", passed: !listing.slots.isEmpty)],

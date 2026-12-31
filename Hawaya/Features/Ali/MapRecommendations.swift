@@ -32,7 +32,7 @@ enum DayOption: String, CaseIterable, Identifiable {
         }
         // Midnight at the end of the last day.
         let end = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: .now))!
-        return activity.slots.contains { !$0.isFull && $0.start > .now && $0.start < end }
+        return activity.openSlots.contains { $0.start < end }
     }
 }
 

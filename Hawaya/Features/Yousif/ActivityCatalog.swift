@@ -18,7 +18,7 @@ final class ActivityCatalog {
     private var slotIDs: [String: UUID] = [:]
 
     var all: [Activity] {
-        SampleData.activities + liveListings
+        SampleData.activities.map { withProviderChanges($0) } + liveListings
     }
 
     /// False only for an old listing with no pin. It isn't on the map, and its
@@ -28,13 +28,32 @@ final class ActivityCatalog {
         return listing.latitude != nil && listing.longitude != nil
     }
 
-    /// Approved listings as activities. "Intro to Pottery" is in both lists, so
-    /// a listing that is already a sample activity is left out.
+    /// "Intro to Pottery" is a sample activity and also a listing its provider can
+    /// change. The price and the sessions come from the listing, so explorers see
+    /// what the provider saved. If its sessions have all passed, nothing changes.
+    private func withProviderChanges(_ activity: Activity) -> Activity {
+        let listing = ListingStore.shared.listings(with: .live).first { isSame($0, activity) }
+        guard let listing, listing.slots.contains(where: { $0 > .now }) else { return activity }
+
+        var changed = activity
+        changed.price = listing.price
+        changed.slots = listing.slots.map { start in
+            // A session that is in both keeps its places.
+            activity.slots.first { $0.start.isSameSession(as: start) }
+                ?? TimeSlot(id: slotID(listing: listing.id, start: start), start: start,
+                            spotsLeft: activity.maxGroupSize)
+        }
+        return changed
+    }
+
+    private func isSame(_ listing: Listing, _ activity: Activity) -> Bool {
+        listing.title == activity.title && listing.provider == activity.provider
+    }
+
+    /// Approved listings as activities, without the ones that are sample activities too.
     private var liveListings: [Activity] {
         ListingStore.shared.listings(with: .live)
-            .filter { listing in
-                !SampleData.activities.contains { $0.title == listing.title && $0.provider == listing.provider }
-            }
+            .filter { listing in !SampleData.activities.contains { isSame(listing, $0) } }
             .map { makeActivity(from: $0) }
     }
 

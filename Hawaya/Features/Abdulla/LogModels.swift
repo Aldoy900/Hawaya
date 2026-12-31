@@ -382,18 +382,19 @@ final class HobbyLog {
         let tried = Set(counted.map(\.hobby))
         let visited = Set(counted.map(\.area))
         let challenge = currentChallenge
+        let activities = ActivityCatalog.shared.all
 
         if !isCurrentChallengeDone,
-           let pick = SampleData.activities.first(where: { fits($0, challenge, tried: tried) }) {
+           let pick = activities.first(where: { fits($0, challenge, tried: tried) }) {
             return (pick, "Counts towards this week's challenge, \"\(challenge.title)\".")
         }
-        if let pick = SampleData.activities.first(where: { !tried.contains($0.hobby) }) {
+        if let pick = activities.first(where: { !tried.contains($0.hobby) }) {
             return (pick, "A new hobby: +20 XP and closer to the next Hobby Hopper level.")
         }
-        if let pick = SampleData.activities.first(where: { !visited.contains($0.area) }) {
+        if let pick = activities.first(where: { !visited.contains($0.area) }) {
             return (pick, "A new area: +15 XP and closer to the next Island Adventurer level.")
         }
-        if let pick = SampleData.activities.first {
+        if let pick = activities.first {
             return (pick, "Keep your \(weekStreak)-week streak going.")
         }
         return nil

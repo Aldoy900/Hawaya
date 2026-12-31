@@ -13,6 +13,7 @@
 //  `completed` to know what the user really attended.
 //  Final app: "Slot taken" is real. Each booking also saves how many places it
 //  takes (PlaceRecord), and the places are checked again before and after paying.
+//  If two people pay at the same moment, the one Firebase saved first gets the place.
 //  Bookings are saved in Firebase too, so they follow the account to any phone.
 //
 
@@ -84,22 +85,6 @@ struct Booking: Identifiable, Hashable, Codable {
     }
 }
 
-/// The places one booking takes in a session. Everyone can read these, so there
-/// is no name in them. It has the same id as the booking.
-struct PlaceRecord: Identifiable, Codable {
-    static let collection = "places"
-
-    let id: UUID
-    let activity: String     // from `key(for:)`
-    let start: Date
-    let people: Int
-
-    /// The title and the provider, because two providers can use the same title.
-    static func key(for activity: Activity) -> String {
-        "\(activity.title) | \(activity.provider)"
-    }
-}
-
 extension Date {
     /// Firebase can round a date by a tiny bit, so sessions aren't compared with ==.
     func isSameSession(as other: Date) -> Bool {
@@ -115,12 +100,15 @@ enum BookingError: Error, Equatable {
     case notEnoughPlaces(left: Int)
     /// It is less than 24 hours before the start (Sprint 4).
     case tooLate
+    /// Firebase can't be reached, so nobody can say if the place is free.
+    case noConnection
 
     var title: String {
         switch self {
         case .slotTaken: return "Slot taken"
         case .notEnoughPlaces: return "Not enough places"
         case .tooLate: return "Too late to change"
+        case .noConnection: return "Not booked"
         }
     }
 
@@ -132,6 +120,8 @@ enum BookingError: Error, Equatable {
             return "Only \(left) place\(left == 1 ? " is" : "s are") left at this time. Lower the number of people or pick another time."
         case .tooLate:
             return "Bookings can be changed or cancelled until \(Booking.changeHours) hours before they start."
+        case .noConnection:
+            return "Hawaya can't be reached right now. Check your internet and try again."
         }
     }
 }
@@ -142,9 +132,6 @@ enum BookingError: Error, Equatable {
 final class BookingStore {
     /// All bookings, newest first.
     private(set) var bookings: [Booking] = []
-
-    /// Places booked by everyone in the activities opened so far, from Firebase.
-    private var places: [PlaceRecord] = []
 
     /// The account these bookings belong to.
     private let uid = UserSession.shared.uid
@@ -197,10 +184,7 @@ final class BookingStore {
     /// Loads the places other people booked for one activity. With no internet,
     /// the numbers from before stay.
     func refreshPlaces(for activity: Activity) async {
-        let key = PlaceRecord.key(for: activity)
-        guard let latest = try? await AuthService.loadShared(PlaceRecord.self, in: PlaceRecord.collection,
-                                                             where: "activity", is: key) else { return }
-        places = places.filter { $0.activity != key } + latest
+        try? await SessionPlaces.shared.reload(for: activity)
     }
 
     /// How many places are left in a slot right now: the places it started with,
@@ -215,8 +199,7 @@ final class BookingStore {
             .filter { $0.status != .cancelled && $0.id != changing?.id }
             .filter { $0.activityTitle == activity.title && $0.start.isSameSession(as: slot.start) }
             .reduce(0) { $0 + $1.people }
-        let others = places
-            .filter { $0.activity == PlaceRecord.key(for: activity) && $0.start.isSameSession(as: slot.start) }
+        let others = SessionPlaces.shared.booked(in: slot, of: activity)
             .filter { place in !bookings.contains { $0.id == place.id } }
             .reduce(0) { $0 + $1.people }
         return max(slot.spotsLeft - mine - others, 0)
@@ -240,9 +223,10 @@ final class BookingStore {
 
     // MARK: - Booking
 
-    /// Saves a booking after the payment went through.
+    /// Saves a booking after the payment went through. Throws if someone else
+    /// got the last place first.
     @discardableResult
-    func book(_ activity: Activity, slot: TimeSlot, people: Int, payment: PaymentReceipt) throws -> Booking {
+    func book(_ activity: Activity, slot: TimeSlot, people: Int, payment: PaymentReceipt) async throws -> Booking {
         try checkAvailability(of: slot, people: people)
 
         let booking = Booking(
@@ -259,25 +243,65 @@ final class BookingStore {
             cardLast4: payment.last4,
             paymentReference: payment.reference
         )
+        do {
+            try await reserve(booking, of: activity, in: slot)
+        } catch {
+            SessionPlaces.shared.remove(booking.id)
+            // Take the online copies away again. The places go first, see firestore.rules.
+            // In a Task, because with no internet this would keep the user waiting.
+            Task {
+                try? await AuthService.deleteShared(in: PlaceRecord.collection, id: booking.id)
+                try? await AuthService.deleteShared(in: "bookings", id: booking.id)
+            }
+            throw error
+        }
         bookings.insert(booking, at: 0)
         save()
-        share(booking)
         return booking
+    }
+
+    /// Saves the booking and its places online, then reads everyone's places in
+    /// the session again. If two people book the last place at the same moment,
+    /// both are saved, but only the one Firebase saved first fits.
+    private func reserve(_ booking: Booking, of activity: Activity, in slot: TimeSlot) async throws {
+        do {
+            try await SessionPlaces.shared.reload(for: activity)   // stops here with no internet
+            try await AuthService.shareBooking(record(of: booking, for: activity))
+            try await AuthService.savePlaces(places(of: booking, for: activity))
+            try await SessionPlaces.shared.reload(for: activity)
+        } catch {
+            throw BookingError.noConnection
+        }
+        let queue = SessionPlaces.shared.booked(in: slot, of: activity)
+        guard let position = queue.firstIndex(where: { $0.id == booking.id }) else { return }   // no Firebase
+        let before = queue[..<position].reduce(0) { $0 + $1.people }
+        let left = slot.spotsLeft - before
+        if left <= 0 { throw BookingError.slotTaken }
+        if left < booking.people { throw BookingError.notEnoughPlaces(left: left) }
     }
 
     // MARK: - Changing, cancelling and checking in (Sprint 4)
 
     /// Moves a booking to another time or number of people.
-    func change(_ booking: Booking, to slot: TimeSlot, people: Int, pricePerPerson: Double) throws {
-        guard let index = bookings.firstIndex(where: { $0.id == booking.id }) else { return }
-        guard bookings[index].canChange else { throw BookingError.tooLate }
-        try checkAvailability(of: slot, people: people, changing: booking)
-        bookings[index].slotID = slot.id
-        bookings[index].start = slot.start
-        bookings[index].people = people
-        bookings[index].total = pricePerPerson * Double(people)
+    func change(_ booking: Booking, of activity: Activity, to slot: TimeSlot, people: Int) async throws {
+        guard let old = self.booking(booking.id) else { return }
+        guard old.canChange else { throw BookingError.tooLate }
+        try checkAvailability(of: slot, people: people, changing: old)
+
+        var changed = old
+        changed.slotID = slot.id
+        changed.start = slot.start
+        changed.people = people
+        changed.total = activity.price * Double(people)
+        do {
+            try await reserve(changed, of: activity, in: slot)
+        } catch {
+            share(old)      // puts the old time back online
+            throw error
+        }
+        guard let index = bookings.firstIndex(where: { $0.id == old.id }) else { return }
+        bookings[index] = changed
         save()
-        share(bookings[index])
     }
 
     /// Cancels a booking. Its places open up again straight away.
@@ -286,6 +310,7 @@ final class BookingStore {
         guard bookings[index].canChange else { throw BookingError.tooLate }
         bookings[index].cancelledAt = .now
         save()
+        SessionPlaces.shared.remove(booking.id)
         share(bookings[index])
     }
 
@@ -315,26 +340,36 @@ final class BookingStore {
 
     // MARK: - Sharing the booking (F9)
 
-    /// Saves the booking online with the user's name, so the provider sees it,
-    /// and saves or gives back its places, so nobody else can book them. If this
-    /// fails (no internet), it is tried again the next time the app opens.
+    /// The booking with the user's name, for the provider.
+    private func record(of booking: Booking, for activity: Activity) -> BookingRecord {
+        BookingRecord(id: booking.id.uuidString, uid: uid, userName: UserSession.shared.name,
+                      activityTitle: booking.activityTitle, provider: activity.provider,
+                      start: booking.start, people: booking.people,
+                      status: booking.status == .cancelled ? .cancelled : .booked)
+    }
+
+    /// The places the booking takes, for everyone.
+    private func places(of booking: Booking, for activity: Activity) -> PlaceRecord {
+        PlaceRecord(id: booking.id, activity: PlaceRecord.key(for: activity),
+                    start: booking.start, people: booking.people)
+    }
+
+    /// Saves a cancelled booking online and gives back its places. Also sends a
+    /// booking again that didn't reach Firebase. If this fails (no internet), it
+    /// is tried again the next time the app opens.
     private func share(_ booking: Booking) {
         // Only the provider can change a completed booking online.
         guard let activity = booking.activity, booking.status != .completed else { return }
-        let status: BookingRecord.Status = booking.status == .cancelled ? .cancelled : .booked
-        let record = BookingRecord(id: booking.id.uuidString, uid: uid, userName: UserSession.shared.name,
-                                   activityTitle: booking.activityTitle, provider: activity.provider,
-                                   start: booking.start, people: booking.people, status: status)
-        let place = PlaceRecord(id: booking.id, activity: PlaceRecord.key(for: activity),
-                                start: booking.start, people: booking.people)
+        let record = self.record(of: booking, for: activity)
+        let place = self.places(of: booking, for: activity)
         Task {
             do {
                 // The booking goes first: Firebase only accepts places that belong to one.
                 try await AuthService.shareBooking(record)
-                if status == .cancelled {
+                if record.status == .cancelled {
                     try await AuthService.deleteShared(in: PlaceRecord.collection, id: place.id)
                 } else {
-                    try await AuthService.saveShared(place, in: PlaceRecord.collection, id: place.id)
+                    try await AuthService.savePlaces(place)
                 }
             } catch {
                 print("Booking not shared yet: \(error.localizedDescription)")

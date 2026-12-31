@@ -14,6 +14,7 @@ enum SharedData {
         await StarterData.uploadIfNeeded()      // only does something for the first admin
         await ActivityStore.shared.refresh()
         await ListingStore.shared.refresh()
+        await SessionPlaces.shared.refresh()
         if UserSession.shared.role == .admin {
             AdminQueueStore.shared.matchListings()
             await AdminQueueStore.shared.matchReports()

@@ -56,9 +56,8 @@ enum SavedReminders {
 
     /// The soonest session that is more than a day away and isn't full.
     private static func nextSession(of activity: Activity) -> Date? {
-        activity.slots
-            .filter { !$0.isFull && $0.start.addingTimeInterval(-oneDay) > .now }
+        activity.openSlots
             .map(\.start)
-            .min()
+            .first { $0.addingTimeInterval(-oneDay) > .now }
     }
 }
