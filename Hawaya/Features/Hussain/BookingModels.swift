@@ -246,10 +246,13 @@ final class BookingStore {
         do {
             try await reserve(booking, of: activity, in: slot)
         } catch {
-            // Take the online copies away again. The places go first, see firestore.rules.
-            try? await AuthService.deleteShared(in: PlaceRecord.collection, id: booking.id)
-            try? await AuthService.deleteShared(in: "bookings", id: booking.id)
             SessionPlaces.shared.remove(booking.id)
+            // Take the online copies away again. The places go first, see firestore.rules.
+            // In a Task, because with no internet this would keep the user waiting.
+            Task {
+                try? await AuthService.deleteShared(in: PlaceRecord.collection, id: booking.id)
+                try? await AuthService.deleteShared(in: "bookings", id: booking.id)
+            }
             throw error
         }
         bookings.insert(booking, at: 0)
