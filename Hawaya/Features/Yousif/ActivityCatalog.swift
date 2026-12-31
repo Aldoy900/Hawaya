@@ -4,7 +4,7 @@
 //
 //  Every activity an explorer can book: the sample activities plus the
 //  providers' listings an admin approved (Isa's F9 and F10). Discover, the
-//  Saved list and the calendar all read from here.
+//  map, the Saved list and the calendar all read from here.
 //
 
 import Foundation
@@ -21,10 +21,11 @@ final class ActivityCatalog {
         SampleData.activities + liveListings
     }
 
-    /// True for a provider's listing. Listings only have a governorate, not an
-    /// exact place, so their details show no distance or directions.
-    func isListing(_ activity: Activity) -> Bool {
-        ListingStore.shared.listing(withID: activity.id) != nil
+    /// False only for an old listing with no pin. It isn't on the map, and its
+    /// details show no distance or directions.
+    func hasPlace(_ activity: Activity) -> Bool {
+        guard let listing = ListingStore.shared.listing(withID: activity.id) else { return true }
+        return listing.latitude != nil && listing.longitude != nil
     }
 
     /// Approved listings as activities. "Intro to Pottery" is in both lists, so
@@ -42,8 +43,9 @@ final class ActivityCatalog {
         let similar = SampleData.activities.first { $0.hobby == listing.hobby }
         return Activity(
             id: listing.id, title: listing.title, provider: listing.provider, hobby: listing.hobby,
-            area: "\(listing.governorate) Governorate", governorate: listing.governorate,
-            latitude: 26.2285, longitude: 50.5860,   // Manama, never shown for a listing
+            area: listing.area ?? "\(listing.governorate) Governorate", governorate: listing.governorate,
+            latitude: listing.latitude ?? 26.2285,      // Manama, but `hasPlace` is false then
+            longitude: listing.longitude ?? 50.5860,
             price: listing.price, durationHours: listing.durationHours,
             maxGroupSize: listing.maxGroupSize,
             level: listing.isBeginnerFriendly ? "Beginner" : "All levels",

@@ -39,6 +39,10 @@ struct Listing: Identifiable, Codable {
     var provider: String
     var hobby: String
     var governorate: String
+    /// Where it happens. Nil for listings made before the form asked for it.
+    var area: String?
+    var latitude: Double?
+    var longitude: Double?
     var about: String
     var durationHours: Double
     var maxGroupSize: Int
@@ -59,6 +63,9 @@ struct Listing: Identifiable, Codable {
          provider: String = Listing.sampleProvider,
          hobby: String = "Pottery",
          governorate: String = "Capital",
+         area: String? = nil,
+         latitude: Double? = nil,
+         longitude: Double? = nil,
          about: String = "",
          durationHours: Double = 2,
          maxGroupSize: Int = 8,
@@ -77,6 +84,9 @@ struct Listing: Identifiable, Codable {
         self.provider = provider
         self.hobby = hobby
         self.governorate = governorate
+        self.area = area
+        self.latitude = latitude
+        self.longitude = longitude
         self.about = about
         self.durationHours = durationHours
         self.maxGroupSize = maxGroupSize
@@ -148,7 +158,8 @@ extension Listing {
                                 slots: activity.slots.map(\.start).sorted(),
                                 status: .live,
                                 rating: activity.rating, reviewCount: activity.reviewCount,
-                                colorHex: activity.colorHex))
+                                colorHex: activity.colorHex,
+                                area: activity.area, latitude: activity.latitude, longitude: activity.longitude))
         }
 
         // Sample Activities
@@ -167,6 +178,12 @@ extension Listing {
                     status: .drafts,
                     about: "A clay birthday party with painting. Every child takes one piece home.")
         ]
+        // They are all at the same studio.
+        for index in list.indices {
+            list[index].area = list[0].area
+            list[index].latitude = list[0].latitude
+            list[index].longitude = list[0].longitude
+        }
         return list
     }()
 }

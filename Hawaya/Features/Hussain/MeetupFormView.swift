@@ -8,8 +8,6 @@
 //
 
 import SwiftUI
-import MapKit
-import CoreLocation
 
 struct MeetupFormView: View {
     /// The meetup being edited, or nil for a new one.
@@ -27,7 +25,6 @@ struct MeetupFormView: View {
     @State private var longitude: Double?
     @State private var maxPeople: Int
     @State private var needsApproval: Bool
-    @State private var camera: MapCameraPosition
 
     /// Errors only show after the host tries to send the form.
     @State private var triedToSend = false
@@ -46,12 +43,6 @@ struct MeetupFormView: View {
         _longitude = State(initialValue: editing?.longitude)
         _maxPeople = State(initialValue: editing?.maxPeople ?? 10)
         _needsApproval = State(initialValue: editing?.needsApproval ?? false)
-        // The map opens on the saved pin, or on Manama.
-        let center = CLLocationCoordinate2D(latitude: editing?.latitude ?? 26.2235,
-                                            longitude: editing?.longitude ?? 50.5876)
-        _camera = State(initialValue: .region(
-            MKCoordinateRegion(center: center, latitudinalMeters: 8000, longitudinalMeters: 8000)
-        ))
     }
 
     private var staysLive: Bool { editing?.status == .live }
@@ -107,7 +98,7 @@ struct MeetupFormView: View {
 
                 Section {
                     TextField("Meeting point, e.g. Arad Fort car park", text: $placeName)
-                    pinMap
+                    PinMap(label: "Meeting point", latitude: $latitude, longitude: $longitude)
                     errorText(placeError)
                 } header: {
                     Text("Where")
@@ -161,28 +152,6 @@ struct MeetupFormView: View {
     }
 
     // MARK: - Pieces
-
-    /// A map where a tap sets the meeting point.
-    private var pinMap: some View {
-        MapReader { proxy in
-            Map(position: $camera) {
-                if let latitude, let longitude {
-                    Marker("Meeting point",
-                           coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude))
-                        .tint(Color.hawayaTeal)
-                }
-            }
-            .onTapGesture { point in
-                if let coordinate = proxy.convert(point, from: .local) {
-                    latitude = coordinate.latitude
-                    longitude = coordinate.longitude
-                }
-            }
-        }
-        .frame(height: 220)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .accessibilityLabel("Map. Tap to set the meeting point.")
-    }
 
     @ViewBuilder
     private func errorText(_ message: String?) -> some View {

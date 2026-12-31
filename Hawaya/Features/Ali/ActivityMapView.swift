@@ -85,12 +85,26 @@ struct ActivityMapView: View {
     @State private var routes = RouteFinder()
     @State private var session = UserSession.shared
 
+    /// Every activity with a place, providers' approved listings included.
+    private var places: [Activity] {
+        ActivityCatalog.shared.all.filter { ActivityCatalog.shared.hasPlace($0) }
+    }
+
+    /// Two activities at the same studio would have pins on top of each other,
+    /// so each next one is drawn about 150 metres to the east.
+    private func pinCoordinate(for activity: Activity) -> CLLocationCoordinate2D {
+        let samePlace = places.filter { $0.latitude == activity.latitude && $0.longitude == activity.longitude }
+        let position = samePlace.firstIndex { $0.id == activity.id } ?? 0
+        return CLLocationCoordinate2D(latitude: activity.latitude,
+                                      longitude: activity.longitude + Double(position) * 0.0015)
+    }
+
     /// Every hobby on the map, for the filter chips.
-    private var allHobbies: [String] { Set(SampleData.activities.map(\.hobby)).sorted() }
+    private var allHobbies: [String] { Set(places.map(\.hobby)).sorted() }
 
     /// Keeps only nearby activities and sorts them nearest first.
     private var nearby: [(activity: Activity, distance: CLLocationDistance)] {
-        SampleData.activities
+        places
             .filter { day.matches($0) && (hobbies.isEmpty || hobbies.contains($0.hobby)) }
             .map { ($0, location.distance(to: $0.coordinate)) }   // pair each activity with its distance
             .filter { item in
@@ -281,7 +295,7 @@ struct ActivityMapView: View {
             }
 
             ForEach(nearby, id: \.activity.id) { item in
-                Annotation(item.activity.mapTitle, coordinate: item.activity.coordinate) {
+                Annotation(item.activity.mapTitle, coordinate: pinCoordinate(for: item.activity)) {
                     ActivityPin(icon: item.activity.mapIcon,
                                 isSelected: item.activity.id == selectedID,
                                 isRecommended: item.activity.id == recommended?.activity.id)

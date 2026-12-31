@@ -130,10 +130,11 @@ extension QueueItem {
         return QueueItem(kind: .listings, title: listing.title,
                          submittedBy: listing.provider,
                          summary: "Paid class · \(listing.priceText) · \(slotText(listing.slots.count))",
-                         details: "Time slots:\n" + times,
+                         details: "Place: \(listing.area ?? listing.governorate)\n\nTime slots:\n" + times,
                          submittedAt: submittedAt,
                          checks: [QueueCheck(text: "Title added", passed: !listing.title.isEmpty),
                                   QueueCheck(text: "Price shown", passed: listing.price > 0),
+                                  QueueCheck(text: "Place on the map", passed: listing.latitude != nil),
                                   QueueCheck(text: "Time slots added", passed: !listing.slots.isEmpty)],
                          listingID: listing.id)
     }
