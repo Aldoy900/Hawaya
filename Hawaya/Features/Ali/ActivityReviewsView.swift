@@ -31,7 +31,8 @@ struct ActivityReview: Identifiable {
         let others = shared.others.filter { $0.activityTitle == activity.title }.map {
             ActivityReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text, date: $0.date, reply: $0.reply)
         }
-        return (mine + others + samples[activity.title, default: []])
+        let builtIn = ActivityStore.shared.isOnline ? [] : samples[activity.title, default: []]
+        return (mine + others + builtIn)
             .sorted { isNewer($0, $1) }
     }
 
@@ -47,8 +48,9 @@ struct ActivityReview: Identifiable {
                        date: Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now))
     }
 
-    /// Extra sample reviews, so there is something to sort and filter.
-    private static let samples: [String: [ActivityReview]] = [
+    /// Extra sample reviews, so there is something to sort and filter. An admin's
+    /// app uploads them (StarterData), so these copies are only for no internet.
+    static let samples: [String: [ActivityReview]] = [
         "Intro to Pottery": [
             sample("pottery1", "Noor A.", 5, daysAgo: 4, "My bowl came out better than I expected. Aprons and clay were ready when we arrived."),
             sample("pottery2", "Khalid M.", 4, daysAgo: 12, "Good class for beginners. I would have liked a bit more time on the wheel."),

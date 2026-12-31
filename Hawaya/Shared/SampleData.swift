@@ -2,7 +2,9 @@
 //  SampleData.swift
 //  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 1
 //
-//  Fake data so every screen works on its own, without a server.
+//  The activities explorers can book. They come from Firebase (ActivityStore in
+//  Yousif's folder). The list below is the starter data an admin's app uploads
+//  the first time, and what the app shows until Firebase answers.
 //  Slot dates are worked out from today, so they are always in the future.
 //
 
@@ -17,15 +19,21 @@ enum SampleData {
 
     static let governorates = ["Capital", "Muharraq", "Northern", "Southern"]
 
-    /// A slot `daysFromToday` days ahead at `hour`:00.
-    private static func slot(_ daysFromToday: Int, _ hour: Int, spots: Int) -> TimeSlot {
+    /// A day counted from today, at `hour`:00.
+    static func date(inDays days: Int, hour: Int) -> Date {
         let calendar = Calendar.current
-        let day = calendar.date(byAdding: .day, value: daysFromToday, to: calendar.startOfDay(for: .now))!
-        let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
-        return TimeSlot(id: UUID(), start: start, spotsLeft: spots)
+        let day = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: .now))!
+        return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
     }
 
-    static let activities: [Activity] = [
+    private static func slot(_ daysFromToday: Int, _ hour: Int, spots: Int) -> TimeSlot {
+        TimeSlot(id: UUID(), start: date(inDays: daysFromToday, hour: hour), spotsLeft: spots)
+    }
+
+    /// Every activity, from Firebase once it has loaded.
+    static var activities: [Activity] { ActivityStore.shared.activities }
+
+    static let starterActivities: [Activity] = [
         Activity(
             id: UUID(), title: "Intro to Pottery", provider: "Clay House Studio", hobby: "Pottery",
             area: "Adliya", governorate: "Capital", latitude: 26.2125, longitude: 50.5960,

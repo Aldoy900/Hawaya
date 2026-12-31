@@ -46,9 +46,9 @@ If Firebase isn't connected (no plist or packages), the app runs in **local mode
 ## Notes for each member
 
 - **Ali (F3 Map, F4 Details):** nothing to change. Your screens still use `SampleData`. Just pull and check the Map tab still works after signing in.
-- **Hussain (F5 Booking, F6 Meetups):** `MeetupStore` shares meetups and messages through `AuthService` (`saveShared`, `loadShared`, `changeShared`). Your sample meetups stay on the phone. `BookingStore` sends each booking to its provider with `shareBooking`, saves the places it takes in `places`, and keeps the user's own list in their `users` document, so it follows the account.
+- **Hussain (F5 Booking, F6 Meetups):** `MeetupStore` shares meetups and messages through `AuthService` (`saveShared`, `loadShared`, `changeShared`). The sample meetups are in Firebase too. `BookingStore` sends each booking to its provider with `shareBooking`, saves the places it takes in `places`, and keeps the user's own list in their `users` document, so it follows the account.
 - **Abdulla (F7 My Log, F8 Reviews):** the Firebase project is on your Google account, so please add the team in Project settings → Users and permissions. Your screens don't need changes.
-- **Isa (F9 Listings):** `ListingStore` saves each provider's own listings online, and the admin's decision with them. Listings with no `ownerUID` are samples and stay on the phone.
+- **Isa (F9 Listings):** `ListingStore` saves each provider's own listings online, and the admin's decision with them. The sample listings belong to the Clay House Studio account.
 - **Isa (F9 Listings, F10 Admin):** providers now reach `ProviderListings()` only after a supervisor approves them. To test Listings, sign up as a provider and have the admin account approve you in the **Vendors** tab. The supervisor screen is `VendorApprovalsView` in Yousif's folder. For F10 you can show it inside your admin dashboard, so you don't need to build a second approval list.
 
 ## Important dates

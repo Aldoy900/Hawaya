@@ -88,8 +88,6 @@ struct Listing: Identifiable, Codable {
         self.ownerUID = ownerUID
     }
 
-    var tint: Color { Color(hex: colorHex) }
-
     /// "BD 12" or "BD 7.5"
     var priceText: String {
         "BD " + price.formatted(.number.precision(.fractionLength(0...2)))
@@ -133,7 +131,7 @@ extension Listing {
         // Intro to Pottery comes from the team's shared sample data (Shared/SampleData.swift).
         if let activity = SampleData.activities.first(where: { $0.provider == sampleProvider }) {
             let booked = activity.slots.reduce(0) { $0 + activity.maxGroupSize - $1.spotsLeft }
-            list.append(Listing(title: activity.title, price: activity.price,
+            list.append(Listing(id: StarterData.id(.listing, 0), title: activity.title, price: activity.price,
                                 slots: activity.slots.map(\.start).sorted(),
                                 status: .live, bookingsThisWeek: booked,
                                 rating: activity.rating, reviewCount: activity.reviewCount,
@@ -142,16 +140,16 @@ extension Listing {
 
         // Sample Activities
         list += [
-            Listing(title: "Family Pottery Morning", price: 20,
+            Listing(id: StarterData.id(.listing, 1), title: "Family Pottery Morning", price: 20,
                     slots: [slot(4, 9), slot(6, 9)],
                     status: .live, bookingsThisWeek: 7, rating: 4.9, reviewCount: 41,
                     about: "Make a small bowl or animal together. Best for parents with children aged 5 and up."),
-            Listing(title: "Wheel Throwing, Level 2", price: 18,
+            Listing(id: StarterData.id(.listing, 2), title: "Wheel Throwing, Level 2", price: 18,
                     slots: [slot(2, 18), slot(4, 18), slot(6, 18)],
                     status: .pending,
                     about: "For people who can already centre clay. Learn taller shapes and handles.",
                     isBeginnerFriendly: false),
-            Listing(title: "Kids Clay Party", price: 25,
+            Listing(id: StarterData.id(.listing, 3), title: "Kids Clay Party", price: 25,
                     slots: [slot(7, 15)],
                     status: .drafts,
                     about: "A clay birthday party with painting. Every child takes one piece home.")
@@ -198,7 +196,7 @@ final class ListingStore {
     private static func withNewDates(_ saved: [Listing]) -> [Listing] {
         var list = saved
         for sample in Listing.samples {
-            guard let index = list.firstIndex(where: { $0.title == sample.title && $0.provider == sample.provider }),
+            guard let index = list.firstIndex(where: { $0.id == sample.id || ($0.title == sample.title && $0.ownerUID == nil) }),
                   list[index].slots.allSatisfy({ $0 < .now }) else { continue }
             list[index].slots = sample.slots
         }
@@ -296,10 +294,17 @@ final class ListingStore {
                                                        where: "status", is: ListingStatus.live.rawValue)
         }
         guard let online, uid == session.uid else { return }
-        // Keep the samples, and anything still waiting to be sent.
+        // Keep anything still waiting to be sent, and the samples if they aren't in Firebase.
         let waiting = unsent.ids
-        let kept = listings.filter { $0.ownerUID == nil || waiting.contains($0.id) }
+        let hasStarterData = ActivityStore.shared.isOnline
+        let kept = listings.filter { waiting.contains($0.id) || ($0.ownerUID == nil && !hasStarterData) }
         listings = online.filter { !waiting.contains($0.id) } + kept
+
+        // The provider's app gives the sample listings new dates once theirs have passed.
+        guard session.role == .provider else { return }
+        for listing in Self.withNewDates(online) where listing.slots != online.first(where: { $0.id == listing.id })?.slots {
+            update(listing)
+        }
     }
 
     /// Used by the admin queue: approving makes a listing Live, rejecting sends it back to Drafts.
