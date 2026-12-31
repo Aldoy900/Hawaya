@@ -9,7 +9,7 @@ Built with SwiftUI for iOS 26 or later, in Xcode 26.6 or 27. Accounts and profil
 
 | Member | ID | Features | Folder |
 | --- | --- | --- | --- |
-| Yousif Aldoy | 202404213 | Starter kit, F1 Sign-up and onboarding, F2 Discover and search, Profile and linking | `Hawaya/App`, `Hawaya/Shared`, `Hawaya/Features/Yousif` |
+| Yousif Aldoy | 202404213 | Starter kit, F1 Sign-up and onboarding, F2 Discover and search, F11 Event calendar, F12 Provider verification, Profile and linking | `Hawaya/App`, `Hawaya/Shared`, `Hawaya/Features/Yousif` |
 | Ali Jeraish | 202300643 | F3 Map (advanced), F4 Activity details | `Hawaya/Features/Ali` |
 | Hussain Abbass | 202402527 | F5 Booking, F6 Community meetups | `Hawaya/Features/Hussain` |
 | Abdulla Albuti | 202401334 | F7 Hobby log and badges, F8 Reviews | `Hawaya/Features/Abdulla` |

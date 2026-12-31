@@ -61,17 +61,6 @@ struct AdminQueueView: View {
         .background(Color.hawayaBackground)
         .foregroundStyle(Color.hawayaInk)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    store.reset()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Reset sample items")
-            }
-        }
         .refreshable { await SharedData.refresh() }
         .task { await SharedData.refresh() }
         .sheet(item: $rejecting) { item in

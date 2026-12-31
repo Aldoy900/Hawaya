@@ -35,16 +35,21 @@ struct BookingView: View {
 
     // MARK: - Data worked out from the activity
 
+    /// Sessions that already started can't be booked.
+    private var futureSlots: [TimeSlot] {
+        activity.slots.filter { $0.start > .now }
+    }
+
     /// Every day that has at least one slot, in order.
     private var days: [Date] {
-        let starts = activity.slots.map { Calendar.current.startOfDay(for: $0.start) }
+        let starts = futureSlots.map { Calendar.current.startOfDay(for: $0.start) }
         return Array(Set(starts)).sorted()
     }
 
     /// The slots on the selected day, earliest first.
     private var slotsForSelectedDay: [TimeSlot] {
         guard let day = selectedDay else { return [] }
-        return activity.slots
+        return futureSlots
             .filter { Calendar.current.isDate($0.start, inSameDayAs: day) }
             .sorted { $0.start < $1.start }
     }

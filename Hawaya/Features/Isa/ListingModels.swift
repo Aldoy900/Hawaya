@@ -318,9 +318,4 @@ final class ListingStore {
             }
         }
     }
-
-    /// Puts the sample listings back, so the demo can be run again. Real listings stay.
-    func reset() {
-        listings = listings.filter { $0.ownerUID != nil } + Listing.samples
-    }
 }

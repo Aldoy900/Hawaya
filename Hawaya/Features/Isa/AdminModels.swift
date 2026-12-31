@@ -138,61 +138,26 @@ extension QueueItem {
                          listingID: listing.id)
     }
 
-    // Listings waiting for approval: the pending ones in My Listings, and one from another provider.
+    // Listings waiting for approval: the pending ones in My Listings.
     private static var listingSamples: [QueueItem] {
-        var list = ListingStore.shared.listings(with: .pending).map {
+        ListingStore.shared.listings(with: .pending).map {
             forListing($0, submittedAt: hoursAgo(2))
         }
-
-        // Desert Stargazing comes from the team's shared sample data (Shared/SampleData.swift).
-        if let stars = SampleData.activities.first(where: { $0.provider == "Sakhir Adventures" }) {
-            list.append(
-                QueueItem(kind: .listings, title: stars.title,
-                          submittedBy: stars.provider,
-                          summary: "Paid tour · \(stars.priceText) · \(slotText(stars.slots.count)) · \(stars.area)",
-                          details: stars.about,
-                          submittedAt: hoursAgo(5),
-                          checks: [QueueCheck(text: "CR number added", passed: true),
-                                   QueueCheck(text: "4 photos", passed: true),
-                                   QueueCheck(text: "Price shown", passed: true),
-                                   QueueCheck(text: "Location missing", passed: false)])
-            )
-        }
-        return list
     }
 
-    // Meetups waiting for approval.
-    fileprivate static var meetupSamples: [QueueItem] {
-        [
-            QueueItem(kind: .meetups, title: "Friday sunrise run",
-                      submittedBy: "Noor Al Khalifa",
-                      summary: "Running · Fridays 06:00 · Max 12 · Bahrain Bay",
-                      details: "Easy 5 km pace along the bay. All levels welcome, bring water.",
-                      submittedAt: hoursAgo(3),
-                      checks: [QueueCheck(text: "Meeting point set", passed: true),
-                               QueueCheck(text: "Date and time set", passed: true),
-                               QueueCheck(text: "Max people set", passed: true),
-                               QueueCheck(text: "Description added", passed: true)])
-        ]
-    }
-
-    // Reported reviews. The first activity name comes from the shared sample data.
+    // A report about one of the sample reviews (Abdulla's F8). Hiding it takes
+    // the review off the activity.
     private static var reportSamples: [QueueItem] {
-        [
-            QueueItem(kind: .reports, title: "Sunset Kayaking",
-                      submittedBy: "Reported by Omar T.",
-                      summary: "Reason given: Not relevant",
-                      details: "“The mangroves at sunset were beautiful and the guide was very patient with beginners.”",
-                      submittedAt: hoursAgo(6)),
-            QueueItem(kind: .reports, title: SampleData.activities.first?.title ?? "Intro to Pottery",
+        CommunityReview.samples.filter { $0.id == "promo" }.map { review in
+            QueueItem(kind: .reports, title: review.activityTitle,
                       submittedBy: "Reported by Sara H.",
-                      summary: "Reason given: Spam",
-                      details: "“Best prices in Bahrain, visit my page for a discount code on all classes!”",
+                      summary: "Reason given: Spam or advertising",
+                      details: "“\(review.text)” – \(review.author)",
                       submittedAt: hoursAgo(4))
-        ]
+        }
     }
 
-    static var samples: [QueueItem] { listingSamples + meetupSamples + reportSamples }
+    static var samples: [QueueItem] { listingSamples + reportSamples }
 }
 
 // MARK: - Store
@@ -214,10 +179,7 @@ final class AdminQueueStore {
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.saveKey),
            let saved = try? JSONDecoder().decode([QueueItem].self, from: data) {
-            // Waiting meetups aren't saved, so put the sample one back unless it was decided.
-            items = saved + QueueItem.meetupSamples.filter { sample in
-                !saved.contains { $0.title == sample.title }
-            }
+            items = saved
         } else {
             items = QueueItem.samples
         }
@@ -373,11 +335,5 @@ final class AdminQueueStore {
     /// A provider deleted a listing: take it out of the queue.
     func remove(listingID: UUID) {
         items.removeAll { $0.listingID == listingID }
-    }
-
-    /// Puts the sample listings and queue items back, so the demo can be run again.
-    func reset() {
-        ListingStore.shared.reset()
-        items = QueueItem.samples
     }
 }
