@@ -78,10 +78,11 @@ struct ChangeBookingView: View {
                 .padding(.vertical, 12)
                 .background(Color.hawayaBackground)
         }
+        .task { await store.refreshPlaces(for: activity) }
         .onAppear {
             // Start with the time that is booked now.
             if selectedSlot == nil {
-                selectedSlot = activity.slots.first { $0.start == booking.start }
+                selectedSlot = activity.slots.first { $0.start.isSameSession(as: booking.start) }
             }
         }
         .alert("Booking changed", isPresented: $showDone) {
@@ -129,7 +130,7 @@ struct ChangeBookingView: View {
 
     private var hasChanges: Bool {
         guard let selectedSlot else { return false }
-        return selectedSlot.start != booking.start || people != booking.people
+        return !selectedSlot.start.isSameSession(as: booking.start) || people != booking.people
     }
 
     /// Positive: the user pays more. Negative: the user gets money back.
@@ -155,6 +156,7 @@ struct ChangeBookingView: View {
         Task {
             do {
                 guard booking.canChange else { throw BookingError.tooLate }   // before charging anything
+                await store.refreshPlaces(for: activity)
                 try store.checkAvailability(of: slot, people: people, changing: booking)
                 let extra = difference(for: activity)
                 if extra > 0 {

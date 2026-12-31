@@ -15,7 +15,7 @@ struct PaymentView: View {
     let slot: TimeSlot
     let people: Int
     /// Called with the receipt once the payment goes through.
-    let onPaid: (PaymentReceipt) -> Void
+    let onPaid: (PaymentReceipt) async -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var cardStore = CardStore.shared
@@ -262,8 +262,8 @@ struct PaymentView: View {
                 let receipt = try await PaymentSimulator.charge(amount: total, brand: chargeBrand, last4: chargeLast4)
                 if let cardToSave { cardStore.add(cardToSave) }
                 cvv = ""                      // never keep the CVV after paying
+                await onPaid(receipt)
                 isProcessing = false
-                onPaid(receipt)
             } catch let error as PaymentError {
                 isProcessing = false
                 errorMessage = error.message

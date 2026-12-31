@@ -10,6 +10,8 @@
 //  Sprint 3: "Confirm booking" now opens a payment step (PaymentView).
 //  The places are checked before paying, and the booking is only saved
 //  once the (simulated) payment goes through.
+//  Final app: the places other people booked are loaded when the screen opens,
+//  before paying and again after paying.
 //
 
 import SwiftUI
@@ -32,6 +34,10 @@ struct BookingView: View {
     @State private var slotToPay: TimeSlot?
     /// The booking saved after paying, shown once the payment sheet closes.
     @State private var paidBooking: Booking?
+    /// True while the places are checked before paying.
+    @State private var isChecking = false
+    /// Set if the last places went while the user was paying.
+    @State private var errorAfterPaying: BookingError?
 
     // MARK: - Data worked out from the activity
 
@@ -79,17 +85,18 @@ struct BookingView: View {
         .onAppear {
             if selectedDay == nil { selectedDay = days.first }
         }
+        .task { await store.refreshPlaces(for: activity) }
         .alert(bookingError?.title ?? "", isPresented: Binding(
             get: { bookingError != nil },
             set: { if !$0 { bookingError = nil } }
         )) {
-            Button("OK") { bookingError = nil }
+            Button("OK") { errorAfterPaying = nil }
         } message: {
-            Text(bookingError?.message ?? "")
+            Text((bookingError?.message ?? "") + (errorAfterPaying == nil ? "" : " Your payment was refunded."))
         }
         .sheet(item: $slotToPay, onDismiss: showConfirmation) { slot in
             PaymentView(activity: activity, slot: slot, people: people) { receipt in
-                finishBooking(slot: slot, receipt: receipt)
+                await finishBooking(slot: slot, receipt: receipt)
             }
         }
         .sheet(item: $confirmedBooking, onDismiss: { dismiss() }) { booking in
@@ -103,27 +110,34 @@ struct BookingView: View {
     /// this screen was open), then open the payment step.
     private func confirm() {
         guard let slot = selectedSlot else { return }
-        do {
-            try store.checkAvailability(of: slot, people: people)
-            slotToPay = slot
-        } catch {
-            show(error)
+        isChecking = true
+        Task {
+            await store.refreshPlaces(for: activity)
+            do {
+                try store.checkAvailability(of: slot, people: people)
+                slotToPay = slot
+            } catch {
+                show(error)
+            }
+            isChecking = false
         }
     }
 
-    /// Step 2: the payment went through, so save the booking and close
-    /// the payment sheet.
-    private func finishBooking(slot: TimeSlot, receipt: PaymentReceipt) {
+    /// Step 2: the payment went through. Check once more that nobody took the
+    /// places meanwhile, save the booking and close the payment sheet.
+    private func finishBooking(slot: TimeSlot, receipt: PaymentReceipt) async {
+        await store.refreshPlaces(for: activity)
         do {
             paidBooking = try store.book(activity, slot: slot, people: people, payment: receipt)
         } catch {
-            show(error)
+            errorAfterPaying = error as? BookingError
         }
         slotToPay = nil
     }
 
-    /// Step 3: once the payment sheet has closed, show "You're booked!".
+    /// Step 3: once the payment sheet has closed, show "You're booked!" or the error.
     private func showConfirmation() {
+        if let errorAfterPaying { show(errorAfterPaying) }
         if let paidBooking {
             confirmedBooking = paidBooking
             self.paidBooking = nil
@@ -272,9 +286,9 @@ struct BookingView: View {
                     .font(.title3.bold())
                     .foregroundStyle(Color.hawayaInk)
             }
-            Button("Confirm booking", action: confirm)
+            Button(isChecking ? "Checking places…" : "Confirm booking", action: confirm)
                 .buttonStyle(.hawayaPrimary)
-                .disabled(selectedSlot == nil)
+                .disabled(selectedSlot == nil || isChecking)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)

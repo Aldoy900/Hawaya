@@ -264,9 +264,12 @@ final class AdminQueueStore {
         guard let reportID = item.reportID, let reviewID = item.reviewID else { return }
         if item.status == .hidden {
             // This also fails if the writer deleted the review. Then there is nothing to hide.
+            // The writer is told the reason of the report.
+            let reason = item.summary.replacingOccurrences(of: "Reason given: ", with: "")
             try? await AuthService.changeShared(PublicReview.self, in: PublicReview.collection, id: reviewID,
-                                                fields: ["status"]) { review in
+                                                fields: ["status", "hiddenReason"]) { review in
                 review.status = .hidden
+                review.hiddenReason = reason
                 return true
             }
             await SharedReviewStore.shared.refresh()

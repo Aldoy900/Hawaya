@@ -5,6 +5,7 @@
 //  Every activity the user tapped the heart on. Opened from the heart button
 //  in Discover and from Profile. The list is saved in Firestore, so it is
 //  still there after logging in on another phone.
+//  Final app: a reminder the day before the next session of each one.
 //
 
 import SwiftUI
@@ -12,6 +13,8 @@ import SwiftUI
 struct SavedActivitiesView: View {
     @State private var session = UserSession.shared
     @State private var selected: Activity?
+    @State private var remindersOn = SavedReminders.isOn
+    @State private var showPermissionHelp = false
 
     /// Saved activities, in the order they were saved.
     private var saved: [Activity] {
@@ -35,6 +38,7 @@ struct SavedActivitiesView: View {
                             .font(.subheadline)
                             .foregroundStyle(Color.hawayaMuted)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        reminderSwitch
                         ForEach(saved) { activity in
                             ActivityCard(
                                 activity: activity,
@@ -54,6 +58,34 @@ struct SavedActivitiesView: View {
         .navigationTitle("Saved")
         .navigationDestination(item: $selected) { activity in
             ActivityDetailsWithBooking(activity: activity)
+        }
+        .alert("Notifications are off", isPresented: $showPermissionHelp) {
+            Button("OK") { }
+        } message: {
+            Text("Turn them on in Settings → Apps → Hawaya → Notifications, then try again.")
+        }
+    }
+
+    private var reminderSwitch: some View {
+        Toggle(isOn: $remindersOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Remind me").font(.headline).foregroundStyle(Color.hawayaInk)
+                Text("The day before the next session of each saved activity")
+                    .font(.caption)
+                    .foregroundStyle(Color.hawayaMuted)
+            }
+        }
+        .tint(Color.hawayaTeal)
+        .hawayaCard()
+        .onChange(of: remindersOn) { _, isOn in
+            Task {
+                if !isOn {
+                    await SavedReminders.turnOff()
+                } else if await SavedReminders.turnOn() == false {
+                    remindersOn = false
+                    showPermissionHelp = true
+                }
+            }
         }
     }
 }

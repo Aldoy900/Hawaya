@@ -6,6 +6,7 @@
 //  with what was booked, when, for how many people and the total.
 //  Sprint 3: also shows the card it was paid with and the payment reference.
 //  Sprint 4: invite a friend, and the text says where to find the QR code.
+//  Final app: shows how many people are going to the session.
 //
 
 import SwiftUI
@@ -13,6 +14,7 @@ import SwiftUI
 struct BookingConfirmedView: View {
     let booking: Booking
 
+    @Environment(BookingStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -45,6 +47,12 @@ struct BookingConfirmedView: View {
                 detailRow("Reference", booking.paymentReference)
             }
             .hawayaCard()
+
+            if let going = store.peopleGoing(to: booking), let size = booking.activity?.maxGroupSize {
+                Label("\(going) of \(size) places are taken, including yours", systemImage: "person.3.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.hawayaTeal)
+            }
 
             Text("Show your QR code at the activity to check in. You can find it, and change or cancel, in My bookings.")
                 .font(.subheadline)
@@ -85,4 +93,5 @@ struct BookingConfirmedView: View {
         colorHex: "E8B89A", slotID: UUID(), start: .now, people: 2, total: 24, bookedAt: .now,
         cardBrand: "Visa", cardLast4: "4242", paymentReference: "HWY-7F3A9C"
     ))
+    .environment(BookingStore())
 }

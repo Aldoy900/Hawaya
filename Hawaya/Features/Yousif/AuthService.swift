@@ -194,7 +194,12 @@ enum AuthService {
                               ("reviews", "uid"), ("reports", "reporterUID")]
                 for (collection, field) in shared {
                     let mine = try? await db.collection(collection).whereField(field, isEqualTo: uid).getDocuments()
-                    for document in mine?.documents ?? [] { try? await document.reference.delete() }
+                    for document in mine?.documents ?? [] {
+                        if collection == "bookings" {   // its places first, see firestore.rules
+                            try? await db.collection("places").document(document.documentID).delete()
+                        }
+                        try? await document.reference.delete()
+                    }
                 }
                 try await userDocument(uid, in: "users").delete()
                 try await userDocument(uid, in: "vendors").delete()
@@ -379,6 +384,8 @@ enum AuthService {
             } catch {
                 throw friendly(error)
             }
+            // Its places are free again. If this fails, the session is gone anyway.
+            try? await Firestore.firestore().collection("places").document(booking.id).delete()
             return
         }
         #endif

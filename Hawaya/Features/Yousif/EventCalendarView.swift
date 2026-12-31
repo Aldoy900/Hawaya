@@ -167,7 +167,7 @@ struct EventCalendarView: View {
     }
 
     private func isBooked(_ activity: Activity, at start: Date) -> Bool {
-        bookingStore.upcoming.contains { $0.activityTitle == activity.title && $0.start == start }
+        bookingStore.upcoming.contains { $0.activityTitle == activity.title && $0.start.isSameSession(as: start) }
     }
 
     /// Hosts manage their own meetup, everyone else sees its details.

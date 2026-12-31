@@ -20,6 +20,8 @@ struct CommunityReview: Identifiable {
     var date: Date? = nil
     /// Its id in Firebase, or nil for a sample.
     var sharedID: UUID? = nil
+    /// The provider's answer, if there is one.
+    var reply: String? = nil
 
     static let samples = [
         CommunityReview(id: "sara", author: "Sara H.", activityTitle: "Intro to Pottery", stars: 5,
@@ -29,6 +31,25 @@ struct CommunityReview: Identifiable {
         CommunityReview(id: "omar", author: "Omar K.", activityTitle: "Indoor Bouldering", stars: 4,
                         text: "Great coach for beginners. It gets busy after 6 PM.")
     ]
+}
+
+/// The provider's reply, shown under a review.
+struct ProviderReplyView: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("Reply from the provider", systemImage: "arrowshape.turn.up.left.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.hawayaTeal)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(Color.hawayaInk)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.hawayaTealTint, in: RoundedRectangle(cornerRadius: 12))
+    }
 }
 
 struct CommunityReviewsView: View {
@@ -62,6 +83,7 @@ struct CommunityReviewsView: View {
                         .font(.subheadline)
                         .foregroundStyle(Color.hawayaInk)
                 }
+                if let reply = review.reply { ProviderReplyView(text: reply) }
                 HStack {
                     Text("by \(review.author)")
                         .font(.caption)
