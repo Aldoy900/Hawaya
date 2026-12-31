@@ -43,7 +43,7 @@ struct Activity: Identifiable, Hashable, Codable {
     let governorate: String    // Capital, Muharraq, Northern or Southern
     let latitude: Double
     let longitude: Double
-    let price: Double          // BD per person
+    var price: Double          // BD per person
     let durationHours: Double
     let maxGroupSize: Int
     let level: String
@@ -54,7 +54,7 @@ struct Activity: Identifiable, Hashable, Codable {
     let reviewCount: Int
     let symbol: String         // SF Symbol used on cards and map pins
     let colorHex: String       // card colour
-    let slots: [TimeSlot]
+    var slots: [TimeSlot]
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
