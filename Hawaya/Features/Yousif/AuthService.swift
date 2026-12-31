@@ -489,7 +489,10 @@ enum AuthService {
             do {
                 let snapshot = try await Firestore.firestore().collection(PlaceRecord.collection)
                     .whereField("activity", isEqualTo: activityKey).getDocuments(source: .server)
-                return snapshot.documents.compactMap { try? Firestore.Decoder().decode(PlaceRecord.self, from: $0.data()) }
+                // `.estimate`: a save that is still on its way counts as saved now, not as first.
+                return snapshot.documents.compactMap {
+                    try? Firestore.Decoder().decode(PlaceRecord.self, from: $0.data(with: .estimate))
+                }
             } catch {
                 throw friendly(error)
             }
