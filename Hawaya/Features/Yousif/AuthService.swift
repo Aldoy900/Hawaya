@@ -271,11 +271,18 @@ enum AuthService {
         #endif
     }
 
-    static func loadProfile(uid: String) async -> StoredProfile? {
+    /// The saved profile, or nil if there is none. If it can't be read (no
+    /// internet) this throws, so nobody is mistaken for a new user.
+    static func loadProfile(uid: String) async throws -> StoredProfile? {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
-            guard let data = try? await userDocument(uid, in: "users").getDocument().data()
-            else { return nil }
+            let data: [String: Any]?
+            do {
+                data = try await userDocument(uid, in: "users").getDocument().data()
+            } catch {
+                throw friendly(error)
+            }
+            guard let data else { return nil }
             return StoredProfile(
                 name: data["name"] as? String ?? "",
                 role: UserRole(rawValue: data["role"] as? String ?? "") ?? .explorer,
@@ -335,7 +342,7 @@ enum AuthService {
 
     // MARK: Bookings providers can see (F5, F9)
 
-    /// Saves a new, changed, cancelled or checked-in booking for its provider.
+    /// Saves a new, changed or cancelled booking for its provider.
     static func shareBooking(_ booking: BookingRecord) async throws {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
@@ -393,6 +400,24 @@ enum AuthService {
                                       activityTitle: booking.activityTitle, provider: booking.provider,
                                       start: booking.start, people: booking.people,
                                       status: .cancelled, cancelReason: reason))
+    }
+
+    /// For a provider: this person came to the session.
+    static func checkInAsProvider(_ booking: BookingRecord) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                try await Firestore.firestore().collection("bookings").document(booking.id)
+                    .updateData(["status": BookingRecord.Status.checkedIn.rawValue])
+            } catch {
+                throw friendly(error)
+            }
+            return
+        }
+        #endif
+        LocalStore.save(BookingRecord(id: booking.id, uid: booking.uid, userName: booking.userName,
+                                      activityTitle: booking.activityTitle, provider: booking.provider,
+                                      start: booking.start, people: booking.people, status: .checkedIn))
     }
 
     /// Bookings where one field has this value, or all of them if `field` is nil.
@@ -568,12 +593,15 @@ enum AuthService {
         LocalStore.save(VendorRecord(uid: uid, email: email, emailVerified: verified, details: details))
     }
 
-    static func loadVendor(uid: String) async -> VendorDetails? {
+    static func loadVendor(uid: String) async throws -> VendorDetails? {
         #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
         if isFirebaseOn {
-            guard let data = try? await userDocument(uid, in: "vendors").getDocument().data()
-            else { return nil }
-            return vendorDetails(from: data)
+            do {
+                let data = try await userDocument(uid, in: "vendors").getDocument().data()
+                return data.flatMap { vendorDetails(from: $0) }
+            } catch {
+                throw friendly(error)
+            }
         }
         #endif
         return LocalStore.vendors[uid]?.details
@@ -691,6 +719,9 @@ enum AuthService {
     /// Turns Firebase's error codes into short messages a user understands.
     private static func friendly(_ error: Error) -> HawayaAuthError {
         let nsError = error as NSError
+        if nsError.domain == FirestoreErrorDomain && nsError.code == FirestoreErrorCode.unavailable.rawValue {
+            return HawayaAuthError(message: "No internet connection. Check it and try again.")
+        }
         guard nsError.domain == "FIRAuthErrorDomain", let code = AuthErrorCode(rawValue: nsError.code) else {
             return HawayaAuthError(message: "Something went wrong. Please try again.")
         }

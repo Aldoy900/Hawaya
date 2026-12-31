@@ -127,12 +127,23 @@ final class UserSession {
     /// Logs in and loads the saved profile (and business details) from Firestore.
     func logIn(email: String, password: String) async throws {
         let account = try await AuthService.logIn(email: email, password: password)
+        // If the profile can't be read, stop here. Guessing a role would show the
+        // wrong screens, and could save over the real profile.
+        let profile: StoredProfile?
+        let details: VendorDetails?
+        do {
+            profile = try await AuthService.loadProfile(uid: account.uid)
+            details = try await AuthService.loadVendor(uid: account.uid)
+        } catch {
+            AuthService.logOut()
+            throw error
+        }
         uid = account.uid
         self.email = account.email
         isEmailVerified = account.isEmailVerified
         isEditingVendor = false
 
-        if let profile = await AuthService.loadProfile(uid: uid) {
+        if let profile {
             name = profile.name
             role = profile.role
             interests = profile.interests
@@ -154,17 +165,13 @@ final class UserSession {
             if email.lowercased() == AuthService.localSupervisorEmail {
                 role = .admin
                 name = "Hawaya Supervisor"
-            } else if await AuthService.loadVendor(uid: uid) != nil {
+            } else if details != nil {
                 role = .provider
             }
         }
 
         hasFinishedOnboarding = !interests.isEmpty
-        if role == .provider {
-            vendor = await AuthService.loadVendor(uid: uid)
-        } else {
-            vendor = nil
-        }
+        vendor = role == .provider ? details : nil
         // Checking also saves "verified" on the provider's request, so the admin
         // sees it even if the provider tapped the link and then logged in again.
         if role == .provider, let verified = try? await AuthService.checkEmailVerified(uid: uid) {
@@ -206,7 +213,7 @@ final class UserSession {
     /// internet nothing changes, so nobody is locked out by mistake.
     func refreshSuspension() async {
         let askedFor = uid
-        guard isSignedIn, let profile = await AuthService.loadProfile(uid: askedFor), uid == askedFor else { return }
+        guard isSignedIn, let profile = try? await AuthService.loadProfile(uid: askedFor), uid == askedFor else { return }
         suspendedUntil = profile.suspendedUntil
         suspendReason = profile.suspendReason
         save()
@@ -262,7 +269,7 @@ final class UserSession {
     func refreshApproval() async {
         // Still waiting: make sure the admin can see that the email is verified.
         if vendor?.status == .pending { _ = try? await AuthService.checkEmailVerified(uid: uid) }
-        if let latest = await AuthService.loadVendor(uid: uid) {
+        if let latest = try? await AuthService.loadVendor(uid: uid) {
             vendor = latest
             save()
         }

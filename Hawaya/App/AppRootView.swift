@@ -15,6 +15,8 @@ struct AppRootView: View {
     @State private var session = UserSession.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSplash = true
+    /// Light, dark or automatic, picked in Profile.
+    @AppStorage(Appearance.key) private var appearance = Appearance.automatic
 
     var body: some View {
         Group {
@@ -36,6 +38,7 @@ struct AppRootView: View {
             }
         }
         .animation(.default, value: session.stage)
+        .preferredColorScheme(appearance.colorScheme)
         .overlay {
             if showSplash { SplashView().transition(.opacity) }
         }

@@ -48,18 +48,26 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
-    // Explorers save their own bookings. The provider can see who booked, and can
-    // only change a booking by cancelling it with a reason. After that it stays cancelled.
+    // Explorers save their own bookings, but can't say that they came. The provider
+    // can see who booked, mark a person as arrived, or cancel with a reason. After
+    // that the explorer can't change the booking any more.
     match /bookings/{id} {
       allow read: if isOwner(resource.data.uid);
       allow read: if runsBusiness(resource.data.provider);
       allow read: if isAdmin();
       allow create: if isOwner(request.resource.data.uid)
+        && request.resource.data.status != 'checkedIn'
         && !('cancelReason' in request.resource.data);
       allow create: if isStarterData(request.resource.data.uid);
       allow update: if isOwner(resource.data.uid)
         && request.resource.data.uid == resource.data.uid
+        && request.resource.data.status != 'checkedIn'
+        && resource.data.status != 'checkedIn'
         && !('cancelReason' in resource.data);
+      allow update: if runsBusiness(resource.data.provider)
+        && changedKeys().hasOnly(['status'])
+        && resource.data.status == 'booked'
+        && request.resource.data.status == 'checkedIn';
       allow update: if runsBusiness(resource.data.provider)
         && changedKeys().hasOnly(['status', 'cancelReason'])
         && request.resource.data.status == 'cancelled';

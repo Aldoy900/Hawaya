@@ -3,7 +3,8 @@
 //  Hawaya · Owner: Isa Althawadi (202300386) · Final app · Feature F9 (Provider listings)
 //
 //  Shows a provider who booked one of their live listings, grouped by
-//  session, and who has checked in. Opened from the listing's card.
+//  session. Opened from the listing's card. The provider marks who arrived,
+//  which completes the activity for that person and unlocks their review.
 //  The provider can also cancel a session: everyone who booked it is
 //  refunded and told the reason the next time they open the app.
 //
@@ -20,6 +21,8 @@ struct WhoBookedView: View {
     @State private var cancelling: Date?
     @State private var reason = ""
     @State private var isCancelling = false
+    /// The person being marked as arrived. Setting it opens the question.
+    @State private var arriving: BookingRecord?
 
     /// The start of every session someone booked, soonest first.
     private var sessions: [Date] {
@@ -72,6 +75,28 @@ struct WhoBookedView: View {
         } message: { start in
             Text("Everyone booked for \(start.formatted(date: .abbreviated, time: .shortened)) will be refunded and told your reason.")
         }
+        .alert("Did \(arriving?.userName ?? "this person") arrive?", isPresented: Binding(
+            get: { arriving != nil },
+            set: { if !$0 { arriving = nil } }
+        ), presenting: arriving) { booking in
+            Button("Yes, they're here") { markArrived(booking) }
+            Button("Not yet", role: .cancel) { }
+        } message: { booking in
+            Text((booking.start > .now ? "This session hasn't started yet. " : "")
+                 + "They can review the activity after this, and it can't be undone.")
+        }
+    }
+
+    /// Saves that this person came, then loads the list again.
+    private func markArrived(_ booking: BookingRecord) {
+        Task {
+            do {
+                try await AuthService.checkInAsProvider(booking)
+                await load()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     /// Cancels every booking of the session, then takes its time off the listing.
@@ -103,31 +128,22 @@ struct WhoBookedView: View {
                     .foregroundStyle(Color.hawayaMuted)
             }
             Spacer()
-            Text(label(for: booking.status))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(color(for: booking.status))
+            if booking.status == .booked {
+                Button("Mark as arrived") { arriving = booking }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .tint(Color.hawayaTeal)
+            } else {
+                Text(booking.status == .checkedIn ? "Arrived" : "Cancelled")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(booking.status == .checkedIn ? Color.hawayaSuccess : Color.hawayaError)
+            }
         }
     }
 
     /// Cancelled bookings give their places back, so they don't count.
     private func peopleComing(_ booked: [BookingRecord]) -> Int {
         booked.filter { $0.status != .cancelled }.reduce(0) { $0 + $1.people }
-    }
-
-    private func label(for status: BookingRecord.Status) -> String {
-        switch status {
-        case .booked: "Booked"
-        case .checkedIn: "Checked in"
-        case .cancelled: "Cancelled"
-        }
-    }
-
-    private func color(for status: BookingRecord.Status) -> Color {
-        switch status {
-        case .booked: Color.hawayaTeal
-        case .checkedIn: Color.hawayaSuccess
-        case .cancelled: Color.hawayaError
-        }
     }
 
     private func load() async {

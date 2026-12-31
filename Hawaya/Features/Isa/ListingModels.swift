@@ -31,7 +31,6 @@ struct Listing: Identifiable, Codable {
     var price: Double          // BD per person
     var slots: [Date]
     var status: ListingStatus
-    var bookingsThisWeek: Int
     var rating: Double?
     var reviewCount: Int
     var colorHex: String       // the card's colour, saved as text like "DDCAAD"
@@ -53,7 +52,6 @@ struct Listing: Identifiable, Codable {
          price: Double,
          slots: [Date],
          status: ListingStatus,
-         bookingsThisWeek: Int = 0,
          rating: Double? = nil,
          reviewCount: Int = 0,
          colorHex: String = "DDCAAD",
@@ -72,7 +70,6 @@ struct Listing: Identifiable, Codable {
         self.price = price
         self.slots = slots
         self.status = status
-        self.bookingsThisWeek = bookingsThisWeek
         self.rating = rating
         self.reviewCount = reviewCount
         self.colorHex = colorHex
@@ -93,22 +90,39 @@ struct Listing: Identifiable, Codable {
         "BD " + price.formatted(.number.precision(.fractionLength(0...2)))
     }
 
-    /// The summary line shown on the listing card.
-    var detail: String {
+    /// The summary line shown on the listing card. `peopleComing` is nil until
+    /// the bookings have loaded.
+    func detail(peopleComing: Int?) -> String {
         let slotText = slots.count == 1 ? "1 slot" : "\(slots.count) slots"
         switch status {
         case .live:
-            var text = "\(bookingsThisWeek) bookings this week"
-            if let rating {
-                text += " · ★ \(rating.formatted(.number.precision(.fractionLength(1)))) (\(reviewCount))"
+            var parts: [String] = []
+            if let peopleComing {
+                parts.append(peopleComing == 1 ? "1 person coming" : "\(peopleComing) people coming")
             }
-            return text
+            if let rating {
+                parts.append("★ \(rating.formatted(.number.precision(.fractionLength(1)))) (\(reviewCount))")
+            }
+            return parts.isEmpty ? priceText : parts.joined(separator: " · ")
         case .pending:
             return "\(priceText) · \(slotText) · Awaiting review"
         case .drafts:
             if let rejectionReason { return "Rejected: \(rejectionReason)" }
             return "\(priceText) · \(slotText) · Not published yet"
         }
+    }
+}
+
+// MARK: - Who is coming
+
+extension [BookingRecord] {
+    /// How many people booked each session of a listing. Cancelled bookings don't count.
+    func people(for listing: Listing) -> [Date: Int] {
+        var people: [Date: Int] = [:]
+        for booking in self where booking.activityTitle == listing.title && booking.status != .cancelled {
+            people[booking.start, default: 0] += booking.people
+        }
+        return people
     }
 }
 
@@ -130,10 +144,9 @@ extension Listing {
 
         // Intro to Pottery comes from the team's shared sample data (Shared/SampleData.swift).
         if let activity = SampleData.activities.first(where: { $0.provider == sampleProvider }) {
-            let booked = activity.slots.reduce(0) { $0 + activity.maxGroupSize - $1.spotsLeft }
             list.append(Listing(id: StarterData.id(.listing, 0), title: activity.title, price: activity.price,
                                 slots: activity.slots.map(\.start).sorted(),
-                                status: .live, bookingsThisWeek: booked,
+                                status: .live,
                                 rating: activity.rating, reviewCount: activity.reviewCount,
                                 colorHex: activity.colorHex))
         }
@@ -142,7 +155,7 @@ extension Listing {
         list += [
             Listing(id: StarterData.id(.listing, 1), title: "Family Pottery Morning", price: 20,
                     slots: [slot(4, 9), slot(6, 9)],
-                    status: .live, bookingsThisWeek: 7, rating: 4.9, reviewCount: 41,
+                    status: .live, rating: 4.9, reviewCount: 41,
                     about: "Make a small bowl or animal together. Best for parents with children aged 5 and up."),
             Listing(id: StarterData.id(.listing, 2), title: "Wheel Throwing, Level 2", price: 18,
                     slots: [slot(2, 18), slot(4, 18), slot(6, 18)],
