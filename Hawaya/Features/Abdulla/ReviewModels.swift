@@ -9,7 +9,8 @@
 //  the average rating for the summary on My reviews.
 //  Final app: each account has its own reviews, shown under the user's real
 //  name. A new account starts with none. They are saved on the phone and in
-//  Firebase (through Yousif's AuthService).
+//  Firebase (through Yousif's AuthService). Other people see a shared copy
+//  of each review (SharedReviews.swift).
 //
 
 import Foundation
@@ -103,6 +104,8 @@ final class ReviewStore {
         } else {
             reviews = online
             saveOnPhone()
+            // Reviews from before the shared list existed are shared now.
+            try? await SharedReviewStore.shared.publish(online, uid: uid)
         }
     }
 
@@ -140,8 +143,14 @@ final class ReviewStore {
     private func upload() {
         let latest = reviews
         Task {
-            try await AuthService.saveList(latest, field: "reviews", uid: uid)
-            needsUpload = false
+            do {
+                try await AuthService.saveList(latest, field: "reviews", uid: uid)
+                try await SharedReviewStore.shared.publish(latest, uid: uid)
+                needsUpload = false
+            } catch {
+                // needsUpload stays true, so it is tried again next time.
+                print("Reviews not uploaded yet: \(error.localizedDescription)")
+            }
         }
     }
 

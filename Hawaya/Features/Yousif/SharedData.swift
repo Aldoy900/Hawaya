@@ -3,7 +3,7 @@
 //  Hawaya · Owner: Yousif Aldoy (202404213) · Final app · Linking (F6, F9, F10)
 //
 //  Loads what everyone shares from Firebase: providers' listings (F9) and
-//  meetups (F6). It runs each time the app opens and on pull to refresh.
+//  meetups (F6) and reviews (F8). It runs each time the app opens and on pull to refresh.
 //  With no internet, the copies on the phone are used.
 //
 
@@ -14,8 +14,10 @@ enum SharedData {
         await ListingStore.shared.refresh()
         if UserSession.shared.role == .admin {
             AdminQueueStore.shared.matchListings()
+            await AdminQueueStore.shared.matchReports()
         }
         await MeetupStore.shared.refresh()
+        await SharedReviewStore.shared.refresh()
     }
 }
 

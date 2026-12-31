@@ -14,21 +14,21 @@ struct ActivityReview: Identifiable {
     let name: String
     let stars: Int
     let text: String
-    /// When it was written. Abdulla's sample reviews have no date.
+    /// When it was written. Some sample reviews have no date.
     var date: Date? = nil
 
     /// Every review of an activity, newest first: the signed-in user's own
     /// (F8), the other explorers' (F8), then this screen's sample reviews.
     static func all(for activity: Activity, in store: ReviewStore) -> [ActivityReview] {
-        let mine = store.reviews.filter { $0.activityTitle == activity.title }.map {
+        let shared = SharedReviewStore.shared
+        // A review the admin hid (F10) isn't shown any more.
+        let mine = store.reviews.filter { $0.activityTitle == activity.title && !shared.isHidden($0) }.map {
             ActivityReview(id: $0.id.uuidString, name: $0.authorName, stars: $0.stars, text: $0.text, date: $0.date)
         }
-        let others = CommunityReview.samples.filter { $0.activityTitle == activity.title }.map {
-            ActivityReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text)
+        let others = shared.others.filter { $0.activityTitle == activity.title }.map {
+            ActivityReview(id: $0.id, name: $0.author, stars: $0.stars, text: $0.text, date: $0.date)
         }
-        // A review the admin hid (F10) isn't shown any more.
         return (mine + others + samples[activity.title, default: []])
-            .filter { !AdminQueueStore.shared.isHidden(reviewText: $0.text) }
             .sorted { isNewer($0, $1) }
     }
 

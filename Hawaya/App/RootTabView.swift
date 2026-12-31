@@ -44,6 +44,7 @@ struct RootTabView: View {
             Task {
                 await SharedData.refresh()
                 guard session.role == .explorer || session.role == .host else { return }
+                await reviewStore.loadFromFirebase()
                 let messages = await bookingStore.loadProviderCancellations()
                 if !messages.isEmpty { cancelledMessage = messages.joined(separator: "\n\n") }
             }

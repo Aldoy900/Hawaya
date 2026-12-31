@@ -106,6 +106,8 @@ struct QueueItem: Identifiable, Codable {
     var listingID: UUID?       // set when the item is a provider's listing in My Listings
     var status: QueueStatus = .pending
     var rejectionReason: String?
+    var reportID: UUID?        // set when the item is a report from Firebase
+    var reviewID: UUID?        // the shared review it is about
 }
 
 // MARK: - Sample items
@@ -279,15 +281,63 @@ final class AdminQueueStore {
         decide(item, as: .kept)
     }
 
-    /// True if the admin hid a reported review with this text.
+    /// True if the admin hid a sample review with this text.
     func isHidden(reviewText: String) -> Bool {
         guard !reviewText.isEmpty else { return false }
-        return items.contains { $0.status == .hidden && $0.details.contains(reviewText) }
+        return items.contains { $0.status == .hidden && $0.reportID == nil && $0.details.contains(reviewText) }
     }
 
     private func decide(_ item: QueueItem, as status: QueueStatus) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[index].status = status
+        let decided = items[index]
+        Task { await shareDecision(on: decided) }
+    }
+
+    // MARK: Reports from Firebase
+
+    /// Saves the decision online. Hiding a review removes it for everyone.
+    /// If this fails, `matchReports` tries again.
+    private func shareDecision(on item: QueueItem) async {
+        guard let reportID = item.reportID, let reviewID = item.reviewID else { return }
+        if item.status == .hidden {
+            // This also fails if the writer deleted the review. Then there is nothing to hide.
+            try? await AuthService.changeShared(PublicReview.self, in: PublicReview.collection, id: reviewID,
+                                                fields: ["status"]) { review in
+                review.status = .hidden
+                return true
+            }
+            await SharedReviewStore.shared.refresh()
+        }
+        let answer: ReviewReport.Status = item.status == .hidden ? .hidden : .kept
+        try? await AuthService.changeShared(ReviewReport.self, in: ReviewReport.collection, id: reportID,
+                                            fields: ["status"]) { report in
+            report.status = answer
+            return true
+        }
+    }
+
+    /// For the admin: loads the waiting reports, one queue item for each.
+    func matchReports() async {
+        guard let waiting = try? await AuthService.loadShared(ReviewReport.self, in: ReviewReport.collection,
+                                                              where: "status", is: ReviewReport.Status.pending.rawValue)
+        else { return }
+        items.removeAll { item in
+            guard item.status == .pending, let reportID = item.reportID else { return false }
+            return !waiting.contains { $0.id == reportID }   // decided on another phone
+        }
+        for report in waiting {
+            if let item = items.first(where: { $0.reportID == report.id }) {
+                if item.status != .pending { await shareDecision(on: item) }   // wasn't saved online
+            } else {
+                items.append(QueueItem(kind: .reports, title: report.activityTitle,
+                                       submittedBy: "Reported by \(report.reporterName)",
+                                       summary: "Reason given: \(report.reason)",
+                                       details: "“\(report.text)” – \(report.author)",
+                                       submittedAt: report.date,
+                                       reportID: report.id, reviewID: report.reviewID))
+            }
+        }
     }
 
     // MARK: Listings sent from My Listings
