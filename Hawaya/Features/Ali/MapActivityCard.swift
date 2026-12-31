@@ -30,11 +30,9 @@ struct MapActivityCard: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: activity.mapIcon)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.hawayaTeal)
-                    .frame(width: 52, height: 52)
-                    .background(Color.hawayaTeal.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                ActivityPhoto(activity: activity)
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(activity.mapTitle)

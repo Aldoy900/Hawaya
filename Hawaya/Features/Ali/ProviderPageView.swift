@@ -81,10 +81,9 @@ struct ProviderPageView: View {
 
     private func row(_ activity: Activity) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: activity.symbol)
-                .foregroundStyle(Color.hawayaInk)
-                .frame(width: 48, height: 48)
-                .background(Color(hex: activity.colorHex), in: RoundedRectangle(cornerRadius: 12))
+            ActivityPhoto(activity: activity)
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 2) {
                 Text(activity.title).font(.headline)
                 Text(activity.nextOpenSlot.map { "Next: " + $0.start.formatted(date: .abbreviated, time: .shortened) }

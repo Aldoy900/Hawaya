@@ -3,7 +3,7 @@
 //  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 1
 //
 //  Small reusable pieces: a selectable chip and a layout that wraps chips
-//  onto new lines.
+//  onto new lines. Final app: the photo of an activity.
 //
 
 import SwiftUI
@@ -71,6 +71,32 @@ struct FlowLayout: Layout {
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
         }
+    }
+}
+
+/// The photo of an activity. The photos in Assets are named after the hobby, so a
+/// provider's listing gets one too. A hobby with no photo shows its icon instead.
+/// Give it a size with `.frame(...)`, then round the corners with `.clipShape(...)`.
+struct ActivityPhoto: View {
+    let activity: Activity
+    var iconSize: CGFloat = 22
+
+    var body: some View {
+        Color(hex: activity.colorHex)
+            .overlay {
+                if let photo = UIImage(named: activity.hobby) {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: activity.symbol)
+                        .font(.system(size: iconSize))
+                        .foregroundStyle(Color.hawayaInk)
+                }
+            }
+            .clipped()
+            .allowsHitTesting(false)     // the hidden edges of the photo can't be tapped
+            .accessibilityHidden(true)   // the title next to it says the same
     }
 }
 

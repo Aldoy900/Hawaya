@@ -2,7 +2,7 @@
 //  ActivityCard.swift
 //  Hawaya · Owner: Yousif Aldoy (202404213) · Sprint 3 · Feature F2
 //
-//  One activity in the Discover list, with a heart to save it.
+//  One activity in the Discover list, with its photo and a heart to save it.
 //
 
 import SwiftUI
@@ -15,13 +15,8 @@ struct ActivityCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                Color(hex: activity.colorHex)
-                    .frame(height: 150)
-                    .overlay {
-                        Image(systemName: activity.symbol)
-                            .font(.system(size: 52))
-                            .foregroundStyle(.white.opacity(0.9))
-                    }
+                ActivityPhoto(activity: activity, iconSize: 52)
+                    .frame(height: 170)
                 Button(action: onToggleSave) {
                     Image(systemName: isSaved ? "heart.fill" : "heart")
                         .font(.title3)
