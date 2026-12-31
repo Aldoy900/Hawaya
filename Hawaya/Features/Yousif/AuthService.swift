@@ -462,6 +462,42 @@ enum AuthService {
         throw HawayaAuthError(message: "Firebase is not set up yet.")
     }
 
+    // MARK: Places in a session (F5)
+
+    /// Saves the places a booking takes, with the time on Firebase's clock. That
+    /// time decides who was first. The booking has to be saved before this.
+    static func savePlaces(_ places: PlaceRecord) async throws {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                var data = try Firestore.Encoder().encode(places)
+                data["savedAt"] = FieldValue.serverTimestamp()
+                try await Firestore.firestore().collection(PlaceRecord.collection)
+                    .document(places.id.uuidString).setData(data)
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+    }
+
+    /// Every place booked in one activity, always from the server, never from an
+    /// older copy on the phone. Empty in local mode, where nobody else can book.
+    static func loadPlaces(of activityKey: String) async throws -> [PlaceRecord] {
+        #if canImport(FirebaseCore) && canImport(FirebaseAuth) && canImport(FirebaseFirestore)
+        if isFirebaseOn {
+            do {
+                let snapshot = try await Firestore.firestore().collection(PlaceRecord.collection)
+                    .whereField("activity", isEqualTo: activityKey).getDocuments(source: .server)
+                return snapshot.documents.compactMap { try? Firestore.Decoder().decode(PlaceRecord.self, from: $0.data()) }
+            } catch {
+                throw friendly(error)
+            }
+        }
+        #endif
+        return []
+    }
+
     /// Loads the items where one field has this value, or all of them if `field` is nil.
     static func loadShared<Item: Decodable>(_ type: Item.Type, in collection: String,
                                             where field: String? = nil, is value: String = "") async throws -> [Item] {

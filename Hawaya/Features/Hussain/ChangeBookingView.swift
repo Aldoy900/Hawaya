@@ -154,6 +154,7 @@ struct ChangeBookingView: View {
         errorMessage = nil
         isSaving = true
         Task {
+            var refundNote = ""     // added to an error that comes after paying
             do {
                 guard booking.canChange else { throw BookingError.tooLate }   // before charging anything
                 await store.refreshPlaces(for: activity)
@@ -165,11 +166,12 @@ struct ChangeBookingView: View {
                         brand: CardBrand(rawValue: booking.cardBrand) ?? .other,
                         last4: booking.cardLast4
                     )
+                    refundNote = " The extra payment was refunded."
                 }
-                try store.change(booking, to: slot, people: people, pricePerPerson: activity.price)
+                try await store.change(booking, of: activity, to: slot, people: people)
                 showDone = true
             } catch let error as BookingError {
-                errorMessage = error.message
+                errorMessage = error.message + refundNote
             } catch let error as PaymentError {
                 errorMessage = error.message
             } catch {

@@ -124,14 +124,14 @@ struct BookingView: View {
         }
     }
 
-    /// Step 2: the payment went through. Check once more that nobody took the
-    /// places meanwhile, save the booking and close the payment sheet.
+    /// Step 2: the payment went through. Save the booking, if nobody took the
+    /// places meanwhile, and close the payment sheet.
     private func finishBooking(slot: TimeSlot, receipt: PaymentReceipt) async {
         await store.refreshPlaces(for: activity)
         do {
-            paidBooking = try store.book(activity, slot: slot, people: people, payment: receipt)
+            paidBooking = try await store.book(activity, slot: slot, people: people, payment: receipt)
         } catch {
-            errorAfterPaying = error as? BookingError
+            errorAfterPaying = error as? BookingError ?? .noConnection
         }
         slotToPay = nil
     }

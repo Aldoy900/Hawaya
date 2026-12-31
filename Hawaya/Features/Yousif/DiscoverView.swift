@@ -28,7 +28,7 @@ enum DiscoverFilter: String, CaseIterable, Identifiable {
         switch self {
         case .thisWeekend:
             let limit = Calendar.current.date(byAdding: .day, value: 3, to: .now)!
-            return activity.slots.contains { !$0.isFull && $0.start > .now && $0.start <= limit }
+            return activity.openSlots.contains { $0.start <= limit }
         case .indoor: return activity.isIndoor
         case .beginners: return activity.isBeginnerFriendly
         case .underTen: return activity.price < 10

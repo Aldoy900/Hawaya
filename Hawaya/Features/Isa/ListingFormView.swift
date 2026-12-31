@@ -83,7 +83,17 @@ struct ListingFormView: View {
     private var isTitleLocked: Bool { editedListing?.status == .live }
 
     private var titleError: String? {
-        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Enter a title" : nil
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Enter a title" }
+        return isTitleUsed ? "Another activity already has this title" : nil
+    }
+
+    /// Bookings and reviews are found by title, so every activity needs its own.
+    private var isTitleUsed: Bool {
+        guard !isTitleLocked else { return false }
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let otherListings = store.listings.filter { $0.id != editedListing?.id }
+        let usedTitles = ActivityCatalog.shared.all.map(\.title) + otherListings.map(\.title)
+        return usedTitles.contains { $0.caseInsensitiveCompare(cleanTitle) == .orderedSame }
     }
 
     private var priceError: String? {

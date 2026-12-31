@@ -27,7 +27,7 @@ Read `README.md` (team, features, folders) and `FIREBASE.md` (Firebase setup and
   - `activities/{id}`: the activities everyone can book (`ActivityRecord`). `StarterData` uploads them, and the other sample data, once from an admin's app
   - `vendors/{uid}`: business details, plus a `status` of `pending`, `approved` or `rejected`
   - `bookings/{id}`: uid, userName, activityTitle, provider, start, people, status, cancelReason (only if the provider cancelled). Only the provider can set `checkedIn`
-  - `places/{id}`: how many places a booking takes (`PlaceRecord`, no name). Same id as the booking
+  - `places/{id}`: how many places a booking takes (`PlaceRecord`, no name), and `savedAt`, the server's time that decides who was first. Same id as the booking
   - `listings/{id}`: a provider's `Listing`, with `ownerUID`, `status` (`Live`, `Pending`, `Drafts`) and a pin on the map. The sample listings in the code are only used with no internet.
   - `friendFeeds/{code}`: what a user shares with friends (`FriendFeed`). The document's name is their secret friend code
   - `meetups/{id}`: a `Meetup` with its members. `notices/{id}`: a message for one user (`uid`, `text`, `date`)

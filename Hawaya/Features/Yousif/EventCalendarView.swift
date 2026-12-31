@@ -120,6 +120,7 @@ struct EventCalendarView: View {
             }
         }
         .onAppear { meetupStore.syncWithAdmin() }
+        .task { await SessionPlaces.shared.refresh() }      // so full sessions are left out
     }
 
     // MARK: Collecting the events
@@ -137,8 +138,8 @@ struct EventCalendarView: View {
     /// booked is left out, because it shows as their booking.
     private var activityEvents: [CalendarEvent] {
         ActivityCatalog.shared.all.flatMap { activity in
-            activity.slots
-                .filter { $0.start > .now && !$0.isFull && !isBooked(activity, at: $0.start) }
+            activity.openSlots
+                .filter { !isBooked(activity, at: $0.start) }
                 .map { slot in
                     CalendarEvent(id: "activity-\(slot.id)", kind: .activity, title: activity.title,
                                   place: "\(activity.area) · \(activity.priceText)", start: slot.start,
